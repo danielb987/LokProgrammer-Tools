@@ -112,7 +112,7 @@ function Write-LokPacket {
     # Each reply answers its own frame (section 5) and says it was carried out (section 6.2).
     for ($i = 0; $i -lt $payloads.Count; $i++) {
         if ($replies[$i][3] -ne $sent[$i][3] -or $replies[$i][5] -ne 0x00) {
-            throw ('{0:X2} answered {1}' -f $payloads[$i][0], [Convert]::ToHexString($replies[$i]))
+            throw ('{0:X2} answered {1}' -f $payloads[$i][0], [BitConverter]::ToString($replies[$i]))
         }
     }
 

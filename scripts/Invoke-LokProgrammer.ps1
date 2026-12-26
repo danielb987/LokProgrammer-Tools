@@ -107,7 +107,7 @@ function Invoke-LokProgrammer {
             }
 
             if ($reply[3] -ne $sent[3] -or $reply[5] -ne 0x00) {
-                throw ('02 00 answered {0}' -f [Convert]::ToHexString($reply))
+                throw ('02 00 answered {0}' -f [BitConverter]::ToString($reply))
             }
         } catch {
             # A session that did not start is no session: give the port back.

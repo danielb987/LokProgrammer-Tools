@@ -81,6 +81,6 @@ function Set-LokDevice {
 
     # The reply to this frame (section 5), and carried out (section 6.2).
     if ($reply[3] -ne $sent[3] -or $reply[5] -ne 0x00) {
-        throw ('{0:X2} answered {1}' -f $payload[0], [Convert]::ToHexString($reply))
+        throw ('{0:X2} answered {1}' -f $payload[0], [BitConverter]::ToString($reply))
     }
 }

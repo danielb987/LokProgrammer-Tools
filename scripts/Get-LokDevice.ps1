@@ -26,7 +26,7 @@ function Get-LokDevice {
 
         # The reply to this frame (section 5), and carried out (section 6.2).
         if ($reply[3] -ne $sent[3] -or $reply[5] -ne 0x00) {
-            throw ('02 {0:X2} answered {1}' -f $index, [Convert]::ToHexString($reply))
+            throw ('02 {0:X2} answered {1}' -f $index, [BitConverter]::ToString($reply))
         }
 
         # The four data bytes, after the frame's header, status and result.
