@@ -801,6 +801,20 @@ try {
         }
     }
 
+    Test-Case 'a main-track packet with repeat count 0 is refused before anything is sent' {
+        param($Device)
+
+        $session = Invoke-LokProgrammer -Port TEST
+
+        try {
+            $frames = $Device.Frames
+            $failure = Get-Failure { Invoke-LokProgrammer -Session $session -MainPacket @{ Repeat = 0; Packet = 0xFF, 0x00, 0xFF } }
+            Get-Difference "$($failure.Message -like '*Repeat of 1 to 255*') $($Device.Frames - $frames)" 'True 0' "error '$($failure.Message)', frames"
+        } finally {
+            Invoke-LokProgrammer -Session $session -Close
+        }
+    }
+
     Test-Case 'the simulator rejects a service-mode packet on the main track' {
         param($Device)
 
@@ -1351,7 +1365,8 @@ try {
     Test-Case 'Measure-DccCurrent.ps1 finds the lowest limit in steps of 10 mA' {
         param($Device)
 
-        foreach ($case in @(@(10, 10), @(375, 380), @(380, 380), @(1000, 1000))) {
+        # A load of 20 ends the search 10 mA above a limit that trips.
+        foreach ($case in @(@(10, 10), @(20, 20), @(375, 380), @(380, 380), @(1000, 1000))) {
             $Device.MotorLoad = $case[0]
             $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
             Get-Difference "$($result.Current) $($result.Speed) $($Device.Mode)" "$($case[1]) 40 0" "load $($case[0])"
