@@ -47,3 +47,35 @@ request acknowledgement
 > 7F 7F 01 0D 14 01 0C 05 81
 < 7F 7F 02 0D 05 00 81
 result done
+
+# Replies to packets of a call that was interrupted come first: skipped by their numbers.
+count 20
+request track off
+> 7F 7F 01 20 10 00 00 00 00 81
+< 7F 7F 02 1E 07 00 06 81
+< 7F 7F 02 1F 07 00 81
+< 7F 7F 02 20 05 00 81
+result done
+
+# No reply: a frame of 255 repeats takes up to about 2,5 s, so the host waits longer than that.
+count 30
+request track off
+> 7F 7F 01 30 10 00 00 00 00 81
+silence 3000
+result error Nothing arrived
+
+# Refused before anything is sent.
+request track programming 410
+result error up to 400 mA
+
+request track main 1005
+result error steps of 10 mA
+
+request track main 1130
+result error 1130
+
+request track main
+result error needs a current
+
+request track off 100
+result error Off takes no current

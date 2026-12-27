@@ -2,7 +2,8 @@
 source written
 
 request write-cv 29 6
-# Open: the device answers a query.
+# Open: no reply is owed, and the device answers a query.
+silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81
 # Off, the programming track at 400 mA, acknowledgement detection, 28 resets.
@@ -33,7 +34,8 @@ result acknowledged confirmed
 
 # CV 8: 126 resets for its window of 1 s, and no check.
 request write-cv 8 8
-# Open: the device answers a query.
+# Open: no reply is owed, and the device answers a query.
+silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81
 # Off, the programming track at 400 mA, acknowledgement detection, 28 resets.
@@ -56,3 +58,61 @@ request write-cv 8 8
 > 7F 7F 01 08 10 00 00 00 00 81
 < 7F 7F 02 08 05 00 81
 result acknowledged unchecked
+
+# CV 7: the same 126 resets and no check.
+request write-cv 7 1
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+> 7F 7F 01 01 10 00 00 00 00 81
+< 7F 7F 02 01 05 00 81
+> 7F 7F 01 02 10 02 00 28 19 81
+< 7F 7F 02 02 05 00 81
+> 7F 7F 01 03 14 01 0C 05 81
+< 7F 7F 02 03 05 00 81
+> 7F 7F 01 04 34 3A 64 12 02 1C 00 00 00 00 81
+< 7F 7F 02 04 07 00 81
+> 7F 7F 01 05 34 3A 64 12 02 05 01 7C 06 01 7B 81
+> 7F 7F 01 06 34 3A 64 12 02 7E 00 00 00 00 81
+< 7F 7F 02 05 07 00 06 81
+< 7F 7F 02 06 07 00 81
+> 7F 7F 01 07 34 3A 64 12 02 0D 00 00 00 00 81
+< 7F 7F 02 07 07 00 81
+> 7F 7F 01 08 10 00 00 00 00 81
+< 7F 7F 02 08 05 00 81
+result acknowledged unchecked
+
+# CV 300, then CV 4: the high bits of the number, and each CV with its own value. The second is acknowledged too late to be seen.
+request write-cv 300 1, 4 12
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+> 7F 7F 01 01 10 00 00 00 00 81
+< 7F 7F 02 01 05 00 81
+> 7F 7F 01 02 10 02 00 28 19 81
+< 7F 7F 02 02 05 00 81
+> 7F 7F 01 03 14 01 0C 05 81
+< 7F 7F 02 03 05 00 81
+> 7F 7F 01 04 34 3A 64 12 02 1C 00 00 00 00 81
+< 7F 7F 02 04 07 00 81
+> 7F 7F 01 05 34 3A 64 12 02 05 01 7D 2B 01 57 81
+> 7F 7F 01 06 34 3A 64 12 02 09 00 00 00 00 81
+< 7F 7F 02 05 07 00 06 81
+< 7F 7F 02 06 07 00 81
+> 7F 7F 01 07 34 3A 64 12 02 05 01 75 2B 01 5F 81
+> 7F 7F 01 08 34 3A 64 12 02 03 00 00 00 00 81
+< 7F 7F 02 07 07 00 06 81
+< 7F 7F 02 08 07 00 81
+> 7F 7F 01 09 34 3A 64 12 02 05 01 7C 03 0C 73 81
+> 7F 7F 01 0A 34 3A 64 12 02 09 00 00 00 00 81
+< 7F 7F 02 09 07 00 00 81
+< 7F 7F 02 0A 07 00 81
+> 7F 7F 01 0B 34 3A 64 12 02 05 01 74 03 0C 7B 81
+> 7F 7F 01 0C 34 3A 64 12 02 03 00 00 00 00 81
+< 7F 7F 02 0B 07 00 06 81
+< 7F 7F 02 0C 07 00 81
+> 7F 7F 01 0D 34 3A 64 12 02 0D 00 00 00 00 81
+< 7F 7F 02 0D 07 00 81
+> 7F 7F 01 0E 10 00 00 00 00 81
+< 7F 7F 02 0E 05 00 81
+result acknowledged confirmed, unacknowledged confirmed

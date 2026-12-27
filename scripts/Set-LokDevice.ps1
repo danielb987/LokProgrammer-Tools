@@ -15,7 +15,7 @@
     survives the track going off, a port close or a power cycle has not been tested.
     See protocol.md, section 6.3.4.
 
-    Throws if the reply answers another frame or is refused.
+    Skips replies to earlier frames, which an interrupted call leaves unread. Throws if the frame is refused or gets no reply.
 
 .PARAMETER Session
     The session, as Connect-LokPort returned it.
@@ -75,12 +75,16 @@ function Set-LokDevice {
         $payload = 0x10, $code, 0x00, ($Current / 10), 0x19
     }
 
-    # Send the frame and receive the reply.
+    # Send the frame and receive its reply, the one with its number (section 5).
+    # Replies before it answer frames of a call that was interrupted, as by Ctrl+C: skip them.
     $sent = Send-LokFrame $Session $payload
-    $reply = Receive-LokFrame $Session
 
-    # The reply to this frame (section 5), and carried out (section 6.2).
-    if ($reply[3] -ne $sent[3] -or $reply[5] -ne 0x00) {
+    do {
+        $reply = Receive-LokFrame $Session
+    } while ($reply[3] -ne $sent[3])
+
+    # Carried out (section 6.2).
+    if ($reply[5] -ne 0x00) {
         throw ('{0:X2} answered {1}' -f $payload[0], [BitConverter]::ToString($reply))
     }
 }

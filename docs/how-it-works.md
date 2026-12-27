@@ -42,6 +42,6 @@ Every routine except for `Connect-LokPort` takes the session, and so does `Invok
 
 Calls go downwards only: the orchestrator calls the application layer, which calls the data link, which calls the physical layer. A lower layer never calls a higher one.
 
-The session is a plain record, not a class: dot-sourcing a class again after an edit makes a second type of the same name, and a record ports to a struct in any language.
+The session is a plain record, not a class: a class loaded again after an edit becomes a second type of the same name, and a record ports to a struct in any language.
 
 New to PowerShell? It writes its operators as words: `-eq` is `==`, `-ne` is `!=`, `-lt`, `-le`, `-gt` and `-ge` are `<`, `<=`, `>` and `>=`, `-and` and `-or` are `&&` and `||`, `-band`, `-bor` and `-bxor` are `&`, `|` and `^`, `-shl` and `-shr` are `<<` and `>>`. `%` is the remainder, `a..b` a range, and `-f` fills `{0}`, `{1}` in a string with its values. Variable names ignore case.

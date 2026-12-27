@@ -1,0 +1,53 @@
+# Framing: protocol.md, section 5.
+source written
+
+# Escaped bytes in the first two answers, a stray 7F before the third, the end of a cut-off frame before the fourth, a bare 7F in the fifth.
+request query
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 80 7F 80 80 80 81 00 81
+> 7F 7F 01 01 02 01 81
+< 7F 7F 02 01 05 00 80 80 80 7F 80 7F 80 81 81
+> 7F 7F 01 02 02 02 81
+< 7F 7F 7F 02 02 05 00 02 00 00 00 81
+> 7F 7F 01 03 02 03 81
+< 05 81 7F 7F 02 03 05 00 03 00 00 00 81
+> 7F 7F 01 04 02 04 81
+< 7F 7F 02 04 05 00 04 7F 00 00 81
+> 7F 7F 01 05 02 05 81
+< 7F 7F 02 05 05 00 05 00 00 00 81
+> 7F 7F 01 06 02 06 81
+< 7F 7F 02 06 05 00 06 00 00 00 81
+> 7F 7F 01 07 02 07 81
+< 7F 7F 02 07 05 00 07 00 00 00 81
+> 7F 7F 01 08 02 08 81
+< 7F 7F 02 08 05 00 08 00 00 00 81
+result 7F 80 81 00, 80 7F 7F 81, 02 00 00 00, 03 00 00 00, 04 7F 00 00, 05 00 00 00, 06 00 00 00, 07 00 00 00, 08 00 00 00
+
+# 7F, 80 and 81 in a packet each go out with 80 before them.
+count 10
+request dcc programming 5 1 74 7F 01 0A, 5 1 74 80 01 F5, 5 1 74 81 01 F4
+> 7F 7F 01 10 34 3A 64 12 02 05 01 74 80 7F 01 0A 81
+> 7F 7F 01 11 34 3A 64 12 02 05 01 74 80 80 01 F5 81
+> 7F 7F 01 12 34 3A 64 12 02 05 01 74 80 81 01 F4 81
+< 7F 7F 02 10 07 00 06 81
+< 7F 7F 02 11 07 00 00 81
+< 7F 7F 02 12 07 00 06 81
+result yes no yes
+
+# The number after 7E is 00.
+count 7D
+request dcc main 1 0 FF 00 FF, 1 0 FF 00 FF, 1 0 FF 00 FF
+> 7F 7F 01 7D 34 3A 74 14 01 01 00 FF 00 FF 81
+> 7F 7F 01 7E 34 3A 74 14 01 01 00 FF 00 FF 81
+> 7F 7F 01 00 34 3A 74 14 01 01 00 FF 00 FF 81
+< 7F 7F 02 7D 07 00 81
+< 7F 7F 02 7E 07 00 81
+< 7F 7F 02 00 07 00 81
+result none none none
+
+# A frame that is not from the device: an error at its third byte.
+count 20
+request track off
+> 7F 7F 01 20 10 00 00 00 00 81
+< 7F 7F 01
+result error not from the device

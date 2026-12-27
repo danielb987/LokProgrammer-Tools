@@ -2,7 +2,8 @@
 source written
 
 request read-cv 8
-# Open: the device answers a query.
+# Open: no reply is owed, and the device answers a query.
+silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81
 # Off, the programming track at 400 mA, acknowledgement detection, 28 resets.
@@ -61,7 +62,8 @@ result 78 confirmed
 
 # CV 262: above 256, the high bits of the number go into the first byte.
 request read-cv 262
-# Open: the device answers a query.
+# Open: no reply is owed, and the device answers a query.
+silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81
 # Off, the programming track at 400 mA, acknowledgement detection, 28 resets.
@@ -120,7 +122,8 @@ result 129 confirmed
 
 # No decoder on the track: every bit reads as 1, and the check fails.
 request read-cv 1
-# Open: the device answers a query.
+# Open: no reply is owed, and the device answers a query.
+silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81
 # Off, the programming track at 400 mA, acknowledgement detection, 28 resets.

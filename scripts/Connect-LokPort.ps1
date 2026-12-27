@@ -28,8 +28,9 @@ function Connect-LokPort {
     $serial.DtrEnable = $false
     $serial.RtsEnable = $true
 
-    # The host's choice, not the device's: how long to wait for a reply.
-    $serial.ReadTimeout = 1000
+    # The host's choice, not the device's: how long to wait for a reply, in ms.
+    # A reply comes once its packets are on the track, and the longest frame, 255 repeats, takes up to about 2,5 s (procedures.md, section 5).
+    $serial.ReadTimeout = 3000
 
     # Open it: from here the device can send.
     $serial.Open()

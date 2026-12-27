@@ -1,0 +1,67 @@
+# Starting a session: procedures.md, section 5.
+source written
+
+# Nothing owed.
+request open
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+result done
+
+# Replies owed from before the port was closed: read and discarded.
+request open
+< 7F 7F 02 51 07 00 81
+< 7F 7F 02 52 07 00 81
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+result done
+
+# The first query goes unanswered. The answer to a later one could be an owed reply with the same number: wait 5 s, ask again.
+request open
+silence 250
+> 7F 7F 01 00 02 00 81
+silence 250
+> 7F 7F 01 01 02 00 81
+< 7F 7F 02 01 07 00 81
+silence 5000
+> 7F 7F 01 02 02 00 81
+< 7F 7F 02 02 05 00 97 00 00 00 81
+result done
+
+# An owed reply arrives after the query: its number tells, and the rest is discarded.
+request open
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 05 07 00 81
+< 7F 7F 02 06 07 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+silence 5000
+> 7F 7F 01 01 02 00 81
+< 7F 7F 02 01 05 00 97 00 00 00 81
+result done
+
+# Nothing answers: 10 tries.
+request open
+silence 250
+> 7F 7F 01 00 02 00 81
+silence 250
+> 7F 7F 01 01 02 00 81
+silence 250
+> 7F 7F 01 02 02 00 81
+silence 250
+> 7F 7F 01 03 02 00 81
+silence 250
+> 7F 7F 01 04 02 00 81
+silence 250
+> 7F 7F 01 05 02 00 81
+silence 250
+> 7F 7F 01 06 02 00 81
+silence 250
+> 7F 7F 01 07 02 00 81
+silence 250
+> 7F 7F 01 08 02 00 81
+silence 250
+> 7F 7F 01 09 02 00 81
+silence 250
+result error in 10 tries

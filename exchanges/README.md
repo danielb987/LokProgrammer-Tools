@@ -19,12 +19,15 @@ result done
 | `request dcc MODE R W HH …, …` | DCC packets for the `main` or `programming` track, each with its repeat count and listening window, all sent before the first reply is read. The result has one word for each: `yes`, `no`, or `none` without a window |
 | `request motorola HH HH HH` | One Motorola packet |
 | `request read-cv CV` | A whole read on the programming track, from opening the port to closing it: the value, then `confirmed` or `unconfirmed` |
-| `request write-cv CV VALUE` | A whole write: `acknowledged` or `unacknowledged`, then `confirmed`, `unconfirmed` or `unchecked` |
+| `request write-cv CV VALUE, …` | A whole write of one or more CVs; for each, `acknowledged` or `unacknowledged`, then `confirmed`, `unconfirmed` or `unchecked` |
+| `request open` | Opening the port, starting the session and closing the port |
+| `count HH` | The next request's first frame has this sequence number |
 | `> HH …` | The host sends this frame |
-| `< HH …` | The device sends this frame |
-| `result error TEXT` | The request ends in an error whose message contains `TEXT` |
+| `< HH …` | These bytes arrive: a frame, or a piece of one |
+| `silence MS` | Nothing arrives for `MS` milliseconds. The host waits at least that long before it sends again or gives up; a wait no line mentions is a mistake |
+| `result error TEXT` | The request ends in an error whose message contains `TEXT`. The wording is the PowerShell reference's; another implementation only has to end in an error |
 
-Sequence numbers run on through a file, except that each `read-cv` and `write-cv` opens the port anew and starts at `00`. The files in [`broken/`](broken/) are wrong on purpose, and their replay must fail.
+Sequence numbers run on through a file, except that each `open`, `read-cv` and `write-cv` opens the port anew and starts at `00`. The files in [`broken/`](broken/) are wrong on purpose, and their replay must fail.
 
 ## Running them
 

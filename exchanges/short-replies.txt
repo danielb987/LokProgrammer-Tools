@@ -17,7 +17,8 @@ result error 02 00 answered
 
 # The same in a CV read: it ends, and the track goes off.
 request read-cv 8
-# Open: the device answers a query.
+# Open: no reply is owed, and the device answers a query.
+silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81
 # Off, the programming track at 400 mA, acknowledgement detection, 28 resets.

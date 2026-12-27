@@ -20,3 +20,19 @@ request motorola 38 0C 40
 > 7F 7F 01 03 30 1A B6 14 0A 02 12 38 0C 40 81
 < 7F 7F 02 03 07 00 81
 result done
+
+# Refused with 04: the track is off. Both replies are read all the same.
+count 10
+request dcc programming 5 1 74 07 4E 3D, 3 0 00 00 00
+> 7F 7F 01 10 34 3A 64 12 02 05 01 74 07 4E 3D 81
+> 7F 7F 01 11 34 3A 64 12 02 03 00 00 00 00 81
+< 7F 7F 02 10 05 04 00 81
+< 7F 7F 02 11 05 04 81
+result error 34 answered
+
+# A reply to another frame.
+count 20
+request dcc programming 5 1 74 07 4E 3D
+> 7F 7F 01 20 34 3A 64 12 02 05 01 74 07 4E 3D 81
+< 7F 7F 02 1F 07 00 06 81
+result error 34 answered

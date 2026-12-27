@@ -19,6 +19,9 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
+# The module as it was imported at the prompt, if it was: this script loads it anew and removes it, so it is put back at the end.
+$imported = (Get-Command Invoke-LokProgrammer -ErrorAction Ignore).Module
+
 Import-Module $PSScriptRoot/../scripts/LokProgrammer.psm1 -Force
 
 # The stand-in for the serial port. In C#, because PowerShell treats an error of a .NET method, which a real port raises, differently from one thrown in PowerShell.
@@ -29,17 +32,18 @@ using System.Collections.Generic;
 
 public class LokExchangePort
 {
-    // The file's steps: '>' for bytes the host sends, '<' for bytes the device answers.
+    // The file's steps: '>' for bytes the host sends, '<' for bytes the device answers, 's' for a silence.
     public List<char> Kinds = new List<char>();
     public List<byte[]> Bytes = new List<byte[]>();
+    public List<int> Ms = new List<int>();
     public List<int> Lines = new List<int>();
 
-    public int ReadTimeout = 1000;
+    public int ReadTimeout = 3000;
     public bool Closed;
     public string Mismatch;
     int step, position;
 
-    public void Add(char kind, byte[] bytes, int line) { Kinds.Add(kind); Bytes.Add(bytes); Lines.Add(line); }
+    public void Add(char kind, byte[] bytes, int ms, int line) { Kinds.Add(kind); Bytes.Add(bytes); Ms.Add(ms); Lines.Add(line); }
 
     public bool Finished { get { return step == Kinds.Count; } }
     public string Where { get { return Finished ? "the end" : "line " + Lines[step]; } }
@@ -57,10 +61,27 @@ public class LokExchangePort
         step++;
     }
 
-    // With nothing to read, a real port waits for its timeout; this one does not.
+    // A real port waits for its timeout; this one only counts the time off the file's silence.
     public int ReadByte()
     {
-        if (Finished || Kinds[step] != '<') { throw new TimeoutException("Nothing to read."); }
+        if (!Finished && Kinds[step] == 's')
+        {
+            if (ReadTimeout <= Ms[step])
+            {
+                Ms[step] -= ReadTimeout;
+                if (Ms[step] == 0) { step++; }
+                throw new TimeoutException("Nothing arrived.");
+            }
+
+            // The wait is longer than the silence: it gets the bytes after it.
+            step++;
+        }
+
+        if (Finished || Kinds[step] != '<')
+        {
+            if (Mismatch == null) { Mismatch = Where + ": waited " + ReadTimeout + " ms for bytes the file does not have"; }
+            throw new TimeoutException(Mismatch);
+        }
 
         int b = Bytes[step][position++];
 
@@ -81,6 +102,7 @@ function Read-Exchange {
     $port = [LokExchangePort]::new()
     $requests = [System.Collections.Generic.List[object]]::new()
     $number = 0
+    $count = $null
 
     foreach ($text in [System.IO.File]::ReadAllLines($Path)) {
         $number++
@@ -94,9 +116,14 @@ function Read-Exchange {
 
         switch ($word) {
             'source' { }
-            'request' { $requests.Add([pscustomobject] @{ Text = $rest; Result = $null }) }
+            'count' { $count = [Convert]::ToInt32($rest, 16) }
+            'request' {
+                $requests.Add([pscustomobject] @{ Text = $rest; Count = $count; Result = $null })
+                $count = $null
+            }
             'result' { $requests[$requests.Count - 1].Result = $rest }
-            { $_ -eq '>' -or $_ -eq '<' } { $port.Add($word, (ConvertFrom-Hex $rest), $number) }
+            'silence' { $port.Add('s', $null, $rest, $number) }
+            { $_ -eq '>' -or $_ -eq '<' } { $port.Add($word, (ConvertFrom-Hex $rest), 0, $number) }
             default { throw "line ${number}: unknown word '$word'" }
         }
     }
@@ -117,6 +144,10 @@ function Invoke-Request {
     $job, $rest = $Text -split ' ', 2
 
     switch ($job) {
+        'open' {
+            Invoke-LokProgrammer -Session (Invoke-LokProgrammer -Port TEST) -Close
+            return 'done'
+        }
         'query' {
             $answers = Invoke-LokProgrammer -Session $Session -Query
             return ($answers | ForEach-Object { [BitConverter]::ToString($_).Replace('-', ' ') }) -join ', '
@@ -155,10 +186,16 @@ function Invoke-Request {
             return '{0} {1}' -f $row.Value, $(if ($row.Confirmed) { 'confirmed' } else { 'unconfirmed' })
         }
         'write-cv' {
-            $cv, $value = $rest -split ' '
-            $row = & $PSScriptRoot/../tools/Set-DccCv.ps1 -Port TEST -Cv $cv -Value $value
-            $check = if ($null -eq $row.Confirmed) { 'unchecked' } elseif ($row.Confirmed) { 'confirmed' } else { 'unconfirmed' }
-            return '{0} {1}' -f $(if ($row.Acknowledged) { 'acknowledged' } else { 'unacknowledged' }), $check
+            # Pairs of a CV and its value, written in one call.
+            $pairs = $rest -split ', '
+            $cvs = $pairs | ForEach-Object { ($_ -split ' ')[0] }
+            $values = $pairs | ForEach-Object { ($_ -split ' ')[1] }
+            $rows = & $PSScriptRoot/../tools/Set-DccCv.ps1 -Port TEST -Cv $cvs -Value $values
+            $words = foreach ($row in $rows) {
+                $check = if ($null -eq $row.Confirmed) { 'unchecked' } elseif ($row.Confirmed) { 'confirmed' } else { 'unconfirmed' }
+                '{0} {1}' -f $(if ($row.Acknowledged) { 'acknowledged' } else { 'unacknowledged' }), $check
+            }
+            return $words -join ', '
         }
         default { throw "Unknown request '$job'." }
     }
@@ -178,6 +215,10 @@ function Test-Exchange {
 
     foreach ($request in $exchange.Requests) {
         $port.Closed = $false
+
+        if ($null -ne $request.Count) {
+            $session.Sequence = $request.Count
+        }
 
         try {
             $result = Invoke-Request $request.Text $session
@@ -202,8 +243,8 @@ function Test-Exchange {
             return "$($request.Text): '$result', not '$wanted'"
         }
 
-        # A tool closes its port, however it ends.
-        if ($request.Text -match '^(read|write)-cv' -and -not $port.Closed) {
+        # Whatever opens the port closes it, however it ends.
+        if ($request.Text -match '^(open$|read-cv|write-cv)' -and -not $port.Closed) {
             return "$($request.Text): the port was left open"
         }
     }
@@ -287,6 +328,10 @@ try {
     }
 
     Remove-Module LokProgrammer
+
+    if ($imported) {
+        Import-Module $imported.Path -Global
+    }
 }
 
 exit [int] ($failed -gt 0)
