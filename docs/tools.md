@@ -106,7 +106,7 @@ $rows = Import-Csv decoder.csv | Where-Object { $_.Confirmed -eq 'True' -and $_.
 Compare-Object (Import-Csv decoder.csv) (Import-Csv later.csv) -Property CV, Value
 ```
 
-Keep the filter when writing back. An unconfirmed row is probably wrong (`Confirmed` is text after `Import-Csv`, hence `'True'`), CV 7 and CV 8 are [commands, not values](#writing-cvs), and CV 15 and CV 16 are the decoder's lock. The rows go out in ascending order, so CV 29 is written after CV 1, which can clear its bit 5.
+Keep the filter when writing back. An unconfirmed row is probably wrong (`Confirmed` is text after `Import-Csv`, hence `'True'`), CV 7 and CV 8 are [commands, not values](#writing-cvs), and CV 15 and CV 16 are the decoder's lock. The rows go out in ascending order, so CV 29 is written after CV 1, which can clear its bit 5. Nothing checks that the file came from this decoder, and every row that passes the filter is written, not only the differences.
 
 CV 257 to 512 change meaning with the page that CV 31 and CV 32 select, so they are not part of this: set both, check that they read back, then read or write the page ([procedure](procedures.md#8-paged-cvs)).
 
