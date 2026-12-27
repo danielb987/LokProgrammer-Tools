@@ -1,0 +1,132 @@
+# Set-DccLoco.ps1: addresses as RCN-211, sections 1.2 and 3; speed and functions as RCN-212, sections 2.2.2 and 2.3.
+source written
+
+# A short address, stopped and forward: the speed packet alone.
+request set-loco 3 0
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 01 07 00 81
+result done
+
+# Address 127, still short: its 7F goes as 80 7F. Reverse, step 1.
+request set-loco 127 1 reverse
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 80 7F 3F 02 42 81
+< 7F 7F 02 01 07 00 81
+result done
+
+# Address 128, the first long one, C0 80. Step 126, forward.
+request set-loco 128 126 forward
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 C0 80 80 3F FF 80 80 81
+< 7F 7F 02 01 07 00 81
+result done
+
+# Address 1013, C3 F5. Step 126, reverse.
+request set-loco 1013 126 reverse
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 C3 F5 3F 80 7F 76 81
+< 7F 7F 02 01 07 00 81
+result done
+
+# Address 10239, the last one, E7 FF. Step 1, forward by default.
+request set-loco 10239 1
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 E7 FF 3F 82 A5 81
+< 7F 7F 02 01 07 00 81
+result done
+
+# The lowest function of each group (F0, F5, F9, F13, F21): the groups first, the speed last, so it repeats.
+request set-loco 3 0 forward functions 0 5 9 13 21
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 90 93 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 03 B1 B2 81
+> 7F 7F 01 03 34 3A 74 14 01 04 00 03 A1 A2 81
+> 7F 7F 01 04 34 3A 74 14 01 04 00 03 DE 01 DC 81
+> 7F 7F 01 05 34 3A 74 14 01 04 00 03 DF 01 DD 81
+> 7F 7F 01 06 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+< 7F 7F 02 03 07 00 81
+< 7F 7F 02 04 07 00 81
+< 7F 7F 02 05 07 00 81
+< 7F 7F 02 06 07 00 81
+result done
+
+# The highest function of each group: F4, F8, F12, F20, F28.
+request set-loco 3 0 forward functions 4 8 12 20 28
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 88 8B 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 03 B8 BB 81
+> 7F 7F 01 03 34 3A 74 14 01 04 00 03 A8 AB 81
+> 7F 7F 01 04 34 3A 74 14 01 04 00 03 DE 80 80 5D 81
+> 7F 7F 01 05 34 3A 74 14 01 04 00 03 DF 80 80 5C 81
+> 7F 7F 01 06 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+< 7F 7F 02 03 07 00 81
+< 7F 7F 02 04 07 00 81
+< 7F 7F 02 05 07 00 81
+< 7F 7F 02 06 07 00 81
+result done
+
+# F1 alone: its byte 81 goes as 80 81.
+request set-loco 3 0 forward functions 1
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 80 81 82 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 03 B0 B3 81
+> 7F 7F 01 03 34 3A 74 14 01 04 00 03 A0 A3 81
+> 7F 7F 01 04 34 3A 74 14 01 04 00 03 DE 00 DD 81
+> 7F 7F 01 05 34 3A 74 14 01 04 00 03 DF 00 DC 81
+> 7F 7F 01 06 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+< 7F 7F 02 03 07 00 81
+< 7F 7F 02 04 07 00 81
+< 7F 7F 02 05 07 00 81
+< 7F 7F 02 06 07 00 81
+result done
+
+# An empty list switches every function off. Step 40, reverse: 29.
+request set-loco 3 40 reverse functions
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 80 80 83 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 03 B0 B3 81
+> 7F 7F 01 03 34 3A 74 14 01 04 00 03 A0 A3 81
+> 7F 7F 01 04 34 3A 74 14 01 04 00 03 DE 00 DD 81
+> 7F 7F 01 05 34 3A 74 14 01 04 00 03 DF 00 DC 81
+> 7F 7F 01 06 34 3A 74 14 01 04 00 03 3F 29 15 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+< 7F 7F 02 03 07 00 81
+< 7F 7F 02 04 07 00 81
+< 7F 7F 02 05 07 00 81
+< 7F 7F 02 06 07 00 81
+result done
+
+# The track is off: an error, and nothing switches it on. Step 40, forward: A9.
+request set-loco 3 40
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 3F A9 95 81
+< 7F 7F 02 01 05 04 81
+result error The track is off.

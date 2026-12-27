@@ -1,0 +1,109 @@
+# Set-DccSwitch.ps1: "activate" 28 times, then "deactivate" 4 times, in one call. RCN-213, section 2.1, and table 1,
+# the linear column.
+source written
+
+# User address 1 is DCC address 4.
+request set-switch 1 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 81 F9 78 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 81 F1 70 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+request set-switch 1 diverging
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 81 F8 79 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 81 F0 71 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+# 252 is DCC address 255, the last with byte 1's low bits all set.
+request set-switch 252 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 BF FF 40 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 BF F7 48 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+# 253 is DCC address 256: the high bits, inverted, in byte 2.
+request set-switch 253 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 80 E9 69 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 80 E1 61 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+# 2044 is DCC address 2047, the last one.
+request set-switch 2044 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 BF 8F 30 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 BF 87 38 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+# 2045 and 2048 are DCC addresses 0 and 3, at the end of the range.
+request set-switch 2045 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 80 F9 79 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 80 F1 71 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+request set-switch 2048 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 80 FF 80 7F 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 80 F7 77 81
+< 7F 7F 02 01 07 00 81
+< 7F 7F 02 02 07 00 81
+result done
+
+# The track is off: both frames are refused, and so is the "deactivate" that follows.
+request set-switch 1 diverging
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 81 F8 79 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 81 F0 71 81
+< 7F 7F 02 01 05 04 81
+< 7F 7F 02 02 05 04 81
+> 7F 7F 01 03 34 3A 74 14 01 04 00 80 81 F0 71 81
+< 7F 7F 02 03 05 04 81
+result error The track is off.
+
+# A reply left over from before throws the call off. "Deactivate" goes out again at once; its own reply is the next one
+# waiting, so what waits is dropped and it goes out once more.
+request set-switch 1 straight
+silence 250
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 1C 00 80 81 F9 78 81
+> 7F 7F 01 02 34 3A 74 14 01 04 00 80 81 F1 70 81
+< 7F 7F 02 7D 07 00 81
+< 7F 7F 02 01 07 00 81
+> 7F 7F 01 03 34 3A 74 14 01 04 00 80 81 F1 70 81
+< 7F 7F 02 02 07 00 81
+< 7F 7F 02 03 07 00 81
+silence 250
+> 7F 7F 01 04 34 3A 74 14 01 04 00 80 81 F1 70 81
+< 7F 7F 02 04 07 00 81
+result error 34 answered 7F-7F-02-7D

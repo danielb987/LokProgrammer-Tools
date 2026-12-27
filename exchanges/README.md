@@ -21,6 +21,9 @@ result done
 | `request main-packet R HH …, …` | Main-track packets through the entry point, each with its repeat count, all sent before the first reply is read |
 | `request read-cv CV` | A whole read on the programming track, from opening the port to closing it: the value, then `confirmed` or `unconfirmed` |
 | `request write-cv CV VALUE, …` | A whole write of one or more CVs; for each, `acknowledged` or `unacknowledged`, then `confirmed`, `unconfirmed` or `unchecked` |
+| `request set-track MODE [MA]` | `Set-DccTrack.ps1`: `main`, with an optional current, or `off` |
+| `request set-loco ADDRESS SPEED [DIRECTION] [functions N …]` | `Set-DccLoco.ps1`: `forward` or `reverse`; after `functions`, the ones that are on, none for all off |
+| `request set-switch ADDRESS POSITION` | `Set-DccSwitch.ps1`: `straight` or `diverging` |
 | `request open` | Opening the port, starting the session and closing the port |
 | `count HH` | The next request's first frame has this sequence number |
 | `> HH …` | The host sends this frame |
@@ -28,7 +31,7 @@ result done
 | `silence MS` | Nothing arrives for `MS` milliseconds. The host waits at least that long before it sends again or gives up; a wait no line mentions is a mistake |
 | `result error TEXT` | The request ends in an error whose message contains `TEXT`. The wording is the PowerShell reference's; another implementation only has to end in an error |
 
-Sequence numbers run on through a file, except that each `open`, `read-cv` and `write-cv` opens the port anew and starts at `00`. The files in [`broken/`](broken/) are wrong on purpose, and their replay must fail.
+Sequence numbers run on through a file, except that each `open`, `read-cv`, `write-cv` and `set-` request opens the port anew and starts at `00`. The files in [`broken/`](broken/) are wrong on purpose, and their replay must fail.
 
 ## Running them
 

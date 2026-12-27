@@ -206,6 +206,40 @@ function Invoke-Request {
             }
             return $words -join ', '
         }
+        'set-track' {
+            $mode, $current = $rest -split ' '
+
+            if ($current) {
+                & $PSScriptRoot/../tools/Set-DccTrack.ps1 -Port TEST $mode -Current $current
+            } else {
+                & $PSScriptRoot/../tools/Set-DccTrack.ps1 -Port TEST $mode
+            }
+
+            return 'done'
+        }
+        'set-loco' {
+            # Address and speed, then optionally a direction, then optionally "functions" and the ones that are on.
+            $words = @($rest -split ' ')
+            $arguments = @{ Port = 'TEST'; Address = [int] $words[0]; Speed = [int] $words[1] }
+
+            if ($words.Count -gt 2 -and $words[2] -ne 'functions') {
+                $arguments.Direction = $words[2]
+            }
+
+            $list = [array]::IndexOf($words, 'functions')
+
+            if ($list -ge 0) {
+                $arguments.Function = [int[]] @($words | Select-Object -Skip ($list + 1))
+            }
+
+            & $PSScriptRoot/../tools/Set-DccLoco.ps1 @arguments
+            return 'done'
+        }
+        'set-switch' {
+            $address, $position = $rest -split ' '
+            & $PSScriptRoot/../tools/Set-DccSwitch.ps1 -Port TEST -Address $address -Position $position
+            return 'done'
+        }
         default { throw "Unknown request '$job'." }
     }
 }
@@ -223,7 +257,8 @@ function Test-Exchange {
     $session = [pscustomobject] @{ Serial = $port; Sequence = 0 }
 
     foreach ($request in $exchange.Requests) {
-        $port.Closed = $false
+        # Closed until a tool opens it, so that a tool refusing before the port opens leaves nothing to close.
+        $port.Closed = $true
 
         if ($null -ne $request.Count) {
             $session.Sequence = $request.Count
@@ -253,7 +288,7 @@ function Test-Exchange {
         }
 
         # Whatever opens the port closes it, however it ends.
-        if ($request.Text -match '^(open$|read-cv|write-cv)' -and -not $port.Closed) {
+        if ($request.Text -match '^(open$|read-cv|write-cv|set-)' -and -not $port.Closed) {
             return "$($request.Text): the port was left open"
         }
     }
@@ -297,7 +332,10 @@ $childError = $child.StandardError.ReadToEndAsync()
 try {
     # The stand-in takes the place of the real port for the tools.
     & (Get-Module LokProgrammer) {
-        function script:Connect-LokPort { [pscustomobject] @{ Serial = $script:TestPort; Sequence = 0 } }
+        function script:Connect-LokPort {
+            $script:TestPort.Closed = $false
+            [pscustomobject] @{ Serial = $script:TestPort; Sequence = 0 }
+        }
     }
 
     foreach ($file in Get-ChildItem $PSScriptRoot -Filter *.txt) {

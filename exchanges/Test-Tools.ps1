@@ -71,6 +71,10 @@ public class LokSimDevice
     public ManualResetEvent Held = new ManualResetEvent(false);
     public ManualResetEvent Release = new ManualResetEvent(false);
 
+    // Frames written; from UnplugAfter on, writing fails, as when the cable comes out.
+    public int Frames;
+    public int UnplugAfter = -1;
+
     // Time, moved on by the Start-Sleep stand-in: the tools keep the track off at least 1 s before switching it on.
     public int Clock;
     int offAt = -100000;
@@ -336,6 +340,13 @@ public class LokSimPort
     {
         if (Closed) { device.Report("written to a closed port"); }
 
+        device.Frames++;
+
+        if (device.UnplugAfter >= 0 && device.Frames > device.UnplugAfter)
+        {
+            throw new System.IO.IOException("The device is unplugged (frame " + device.Frames + ").");
+        }
+
         // Send-LokFrame writes one frame per call: 7F 7F 01, sequence, payload, 81.
         if (count < 6 || buffer[offset] != 0x7F || buffer[offset + 1] != 0x7F || buffer[offset + 2] != 0x01 || buffer[offset + count - 1] != 0x81)
         {
@@ -451,20 +462,76 @@ function Test-Case {
     Write-Check $Name (@($problem) -join '; ')
 }
 
-try {
-    # The stand-in takes the place of the real port for the tools. Any port but TEST is an error.
-    & (Get-Module LokProgrammer) {
-        function script:Connect-LokPort {
-            param([string] $Port)
+# The stand-in takes the place of the real port for the tools. Any port but TEST is an error. Run in the module's scope.
+$override = @'
+function script:Connect-LokPort {
+    param([string] $Port)
 
-            if ($Port -ne 'TEST') {
-                $script:TestDevice.Fault = "a test opened the port $Port"
-                throw "A test opens the port TEST only, not $Port."
-            }
-
-            [pscustomobject] @{ Serial = $script:TestDevice.Open(); Sequence = 0 }
-        }
+    if ($Port -ne 'TEST') {
+        $script:TestDevice.Fault = "a test opened the port $Port"
+        throw "A test opens the port TEST only, not $Port."
     }
+
+    [pscustomobject] @{ Serial = $script:TestDevice.Open(); Sequence = 0 }
+}
+'@
+
+# Runs a tool in a PowerShell of its own, stops it while the device holds, as Ctrl+C would, and lets it finish.
+# Returns what went wrong, its warnings included, or nothing.
+function Invoke-Interrupted {
+    param($Device, [string] $Tool, [hashtable] $Arguments)
+
+    $run = {
+        param($Module, $Override, $Device, $Tool, $Arguments)
+
+        $ErrorActionPreference = 'Stop'
+        Import-Module $Module
+        & (Get-Module LokProgrammer) ([scriptblock]::Create($Override))
+        & (Get-Module LokProgrammer) { param($Device) $script:TestDevice = $Device } $Device
+
+        function Start-Sleep { param($Seconds, $Milliseconds) [LokSimDevice]::Current.Advance([int] (1000 * $Seconds + $Milliseconds)) }
+
+        & $Tool @Arguments
+    }
+
+    $ps = [powershell]::Create()
+
+    try {
+        $null = $ps.AddScript($run.ToString())
+
+        foreach ($argument in (Get-Module LokProgrammer).Path, $override, $Device, (Join-Path $tools $Tool), $Arguments) {
+            $null = $ps.AddArgument($argument)
+        }
+
+        $null = $ps.BeginInvoke()
+
+        if (-not $Device.Held.WaitOne(20000)) {
+            "the tool ended before the hold: $($ps.Streams.Error)"
+            return
+        }
+
+        $stop = $ps.BeginStop($null, $null)
+
+        while ($ps.InvocationStateInfo.State -eq 'Running') {
+            [System.Threading.Thread]::Sleep(10)
+        }
+
+        $null = $Device.Release.Set()
+
+        if (-not $stop.AsyncWaitHandle.WaitOne(20000)) {
+            'the tool did not stop'
+        }
+
+        foreach ($record in $ps.Streams.Error) { "error: $record" }
+        foreach ($record in $ps.Streams.Warning) { "warning: $record" }
+    } finally {
+        $null = $Device.Release.Set()
+        $ps.Dispose()
+    }
+}
+
+try {
+    & (Get-Module LokProgrammer) ([scriptblock]::Create($override))
 
     Test-Case 'a test can open the port TEST only' {
         param($Device)
@@ -520,8 +587,6 @@ try {
     }
 
     Test-Case 'CV 31 and 32 choose the page behind CV 257 to 512' {
-        param($Device)
-
         $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv 31, 32 -Value 16, 1
         $row = & $tools/Get-DccCv.ps1 -Port TEST -Cv 300
 
@@ -529,8 +594,6 @@ try {
     }
 
     Test-Case 'page 0/0 is CV 1 to 256 again' {
-        param($Device)
-
         $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv 31, 32 -Value 0, 0
         $row = & $tools/Get-DccCv.ps1 -Port TEST -Cv 264
 
@@ -630,6 +693,102 @@ try {
         } finally {
             Invoke-LokProgrammer -Session $session -Close
         }
+    }
+
+    Test-Case 'the commands drive and switch, and the track stays on until Set-DccTrack.ps1 Off' {
+        param($Device)
+
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
+        Get-Difference "$($Device.Mode) $($Device.Limit) $($Device.Repeating)" '1 500 FF 00 FF' 'after Main'
+        & $tools/Set-DccLoco.ps1 -Port TEST -Address 3 -Speed 10 -Function 0
+        Get-Difference "$($Device.Mode) $($Device.Repeating)" '1 03 3F 8B B7' 'after the locomotive'
+        & $tools/Set-DccSwitch.ps1 -Port TEST -Address 5 -Position Diverging
+        Get-Difference "$($Device.Mode) $($Device.Repeating)" '1 82 F0 72' 'after the switch'
+        & $tools/Set-DccTrack.ps1 Off -Port TEST
+        Get-Difference $Device.Mode 0 'after Off'
+    }
+
+    Test-Case 'with the track off, Set-DccLoco.ps1 and Set-DccSwitch.ps1 fail, leave it off and warn of nothing' {
+        param($Device)
+
+        try { & $tools/Set-DccLoco.ps1 -Port TEST -Address 3 -Speed 20 -WarningVariable fromLoco } catch { $loco = $_.Exception.Message }
+        try { & $tools/Set-DccSwitch.ps1 -Port TEST -Address 1 -Position Straight -WarningVariable fromSwitch } catch { $switched = $_.Exception.Message }
+
+        Get-Difference "$($loco -like 'The track is off.*') $($switched -like 'The track is off.*')" 'True True' 'errors'
+        Get-Difference "$($Device.Mode) $($Device.Sent.Count)$fromLoco$fromSwitch" '0 0' 'track, packets and warnings'
+    }
+
+    foreach ($present in $true, $false) {
+        $loaded = if ($present) { 'with a decoder' } else { 'on an empty track' }
+
+        Test-Case "Set-DccTrack.ps1 Main switches off again after an overcurrent, $loaded" {
+            param($Device)
+
+            $Device.Present = $present
+            try { & $tools/Set-DccTrack.ps1 Main -Port TEST -Current 0 } catch { $message = $_.Exception.Message }
+
+            Get-Difference ($message -like '*overcurrent*') $true "the error '$message'"
+            Get-Difference $Device.Mode 0 'track after'
+        }
+
+        Test-Case "an overcurrent during Set-DccSwitch.ps1 ends without a warning, $loaded" {
+            param($Device)
+
+            $Device.Present = $present
+            & $tools/Set-DccTrack.ps1 Main -Port TEST
+            $Device.IdleLoad = 600
+            try { & $tools/Set-DccSwitch.ps1 -Port TEST -Address 1 -Position Straight -WarningVariable fromSwitch } catch { $message = $_.Exception.Message }
+
+            Get-Difference ($message -like '*overcurrent*') $true "the error '$message'"
+            Get-Difference "$($Device.Tripped)$fromSwitch" 'True' 'tripped, and warnings'
+        }
+    }
+
+    Test-Case 'Set-DccSwitch.ps1 sends "deactivate" at once when it is interrupted' {
+        param($Device)
+
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
+
+        # The next main-track frame is "activate".
+        $Device.HoldAt = $Device.Sent.Count + 1
+        Invoke-Interrupted $Device 'Set-DccSwitch.ps1' @{ Port = 'TEST'; Address = 1; Position = 'Straight' }
+
+        # Once at once, and once more because the reply it read was the interrupted call's.
+        Get-Difference ($Device.Sent -join ', ') '20 FF 00 FF, 28 81 F9 78, 4 81 F1 70, 4 81 F1 70' 'packets'
+        Get-Difference $Device.Repeating '81 F1 70' 'left on the track'
+    }
+
+    Test-Case 'Set-DccTrack.ps1 Main switches off again when it is interrupted' {
+        param($Device)
+
+        $Device.HoldAt = 1
+        Invoke-Interrupted $Device 'Set-DccTrack.ps1' @{ Port = 'TEST'; Track = 'Main' }
+
+        Get-Difference "$($Device.Mode) $($Device.Sent -join ', ')" '0 20 FF 00 FF' 'track and packets'
+    }
+
+    Test-Case 'Set-DccSwitch.ps1 warns when "deactivate" cannot go out, and keeps the first error' {
+        param($Device)
+
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
+
+        # The query and "activate" get through, nothing after them.
+        $Device.UnplugAfter = $Device.Frames + 2
+        try { & $tools/Set-DccSwitch.ps1 -Port TEST -Address 1 -Position Straight -WarningVariable fromSwitch -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+
+        Get-Difference ($message -like "*(frame $($Device.UnplugAfter + 1))*") $true "the first error '$message'"
+        Get-Difference ("$fromSwitch" -like '*may still be powered*') $true "warnings '$fromSwitch'"
+    }
+
+    Test-Case 'Set-DccTrack.ps1 warns when it cannot switch off again' {
+        param($Device)
+
+        # The query, off and on get through, not the idle packets.
+        $Device.UnplugAfter = 3
+        try { & $tools/Set-DccTrack.ps1 Main -Port TEST -WarningVariable fromTrack -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+
+        Get-Difference ($message -like '*(frame 4)*') $true "the first error '$message'"
+        Get-Difference ("$fromTrack" -like '*may still be on*') $true "warnings '$fromTrack'"
     }
 } finally {
     Remove-Module LokProgrammer
