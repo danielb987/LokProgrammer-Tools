@@ -1266,6 +1266,98 @@ try {
         $yes = Invoke-Answered $Device 'Set-DccAddress.ps1' @{ Port = 'TEST'; Address = 1013; Confirm = $true }
         Get-Difference "$($yes.Questions.Count) $($Device.Writes) $($yes.Failure)" '1 17=195 18=245 29=46 ' 'Yes: questions, writes and error'
     }
+
+    Test-Case 'Test-DccLoco.ps1 runs the functions and both directions, then switches off' {
+        param($Device)
+
+        $printed = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function 0, 2 -Speed 10 -Seconds 1 6>&1
+        $speeds = @($Device.Sent | Where-Object { $_ -like '4 03 3F*' })
+        $expected = '4 03 3F 80 BC', '4 03 3F 80 BC', '4 03 3F 80 BC', '4 03 3F 80 BC',
+            '4 03 3F 8B B7', '4 03 3F 80 BC', '4 03 3F 0B 37', '4 03 3F 00 3C'
+        Get-Difference ($speeds -join ', ') ($expected -join ', ') 'speed packets'
+        $groups = @($Device.Sent | Where-Object { $_ -match '^4 03 [89]' })
+        Get-Difference ($groups -join ', ') '4 03 90 93, 4 03 80 83, 4 03 82 81, 4 03 80 83' 'F0 to F4 packets'
+        $steps = 'Track on, limit 500 mA.', 'F0 on.', 'F0 off.', 'F2 on.', 'F2 off.',
+            'Forward, speed step 10.', 'Stop.', 'Reverse, speed step 10.', 'Stop.', 'Track off.'
+        Get-Difference (@($printed | ForEach-Object { "$_" }) -join ' | ') ($steps -join ' | ') 'printed'
+        Get-Difference "$($Device.Mode) $($Device.Clock)" '0 10000' 'track, and ms waited'
+    }
+
+    Test-Case 'Test-DccLoco.ps1 switches off when it is interrupted or trips' {
+        param($Device)
+
+        $Device.HoldAt = 2
+        Invoke-Interrupted $Device 'Test-DccLoco.ps1' @{ Port = 'TEST'; Address = 3 }
+        Get-Difference "$($Device.Mode) $($Device.Sent.Count)" '0 2' 'interrupted: track, frames'
+
+        $Device.Sent.Clear()
+        $Device.MotorLoad = 600
+        $failure = Get-Failure { & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Seconds 1 6>$null }
+        Get-Difference "$($failure.Message -like '*overcurrent*') $($Device.Mode)" 'True 0' "trip: '$($failure.Message)', track"
+
+        $failure = Get-Failure { & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Current 505 }
+        Get-Difference ($failure.Message -like '*steps of 10 mA*') $true "-Current 505: '$($failure.Message)'"
+    }
+
+    Test-Case 'Measure-DccCurrent.ps1 finds the lowest limit in steps of 10 mA' {
+        param($Device)
+
+        foreach ($case in @(@(10, 10), @(375, 380), @(380, 380), @(1000, 1000))) {
+            $Device.MotorLoad = $case[0]
+            $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
+            Get-Difference "$($result.Current) $($result.Speed) $($Device.Mode)" "$($case[1]) 40 0" "load $($case[0])"
+        }
+
+        # Forward and reverse take turns, one try after the other. A light load, so that every try gets its packets out.
+        $Device.MotorLoad = 10
+        $Device.Sent.Clear()
+        $null = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
+        $turns = @($Device.Sent | Get-Unique | Select-Object -First 6) -join ', '
+        Get-Difference $turns '20 FF 00 FF, 4 03 3F A9 95, 20 FF 00 FF, 4 03 3F 29 15, 20 FF 00 FF, 4 03 3F A9 95' 'turns'
+
+        $Device.MotorLoad = 1001
+        $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -WarningVariable warnings -WarningAction SilentlyContinue 6>$null
+        Get-Difference "$($null -eq $result) $($Device.Mode)" 'True 0' 'above the maximum: no result, track'
+        Get-Difference ("$warnings" -like '*Even 1000 mA trips*') $true "warnings '$warnings'"
+    }
+
+    Test-Case 'Measure-DccCurrent.ps1 counts a trip that only the last speed packet sees' {
+        param($Device)
+
+        # 5 speed packets to a try of 2 s: the 5th trips.
+        $Device.MotorLoad = 600
+        $Device.TripAfter = 4
+        $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
+        Get-Difference $result.Current 600 'current'
+    }
+
+    Test-Case 'Measure-DccCurrent.ps1 switches off when it is interrupted' {
+        param($Device)
+
+        $Device.HoldAt = 3
+        Invoke-Interrupted $Device 'Measure-DccCurrent.ps1' @{ Port = 'TEST'; Address = 3 }
+        Get-Difference "$($Device.Mode) $($Device.Sent.Count)" '0 3' 'track, frames'
+    }
+
+    Test-Case 'Measure-DccCurrent.ps1 ends on any other error, and checks -Maximum first' {
+        param($Device)
+
+        $failure = Get-Failure { & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -Maximum 1005 }
+        Get-Difference "$($failure.Message -like '*steps of 10 mA*') $($Device.Opens)" 'True 0' '-Maximum 1005: error, opens'
+
+        # Unplugged in the middle of the first try.
+        $Device.UnplugAfter = 8
+        $message = $null
+
+        try {
+            $null = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -WarningVariable fromMeasure -WarningAction SilentlyContinue 6>$null
+        } catch {
+            $message = $_.Exception.Message
+        }
+
+        Get-Difference ($message -like '*unplugged*') $true "the error '$message'"
+        Get-Difference ("$fromMeasure" -like '*may still be on*') $true "warnings '$fromMeasure'"
+    }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
     Remove-Module LokProgrammer
