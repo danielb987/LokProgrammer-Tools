@@ -2,7 +2,7 @@
 
 The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccLoco.ps1 -Full`, with any command's name, shows what it takes.
 
-**What has been tried.** Reading and writing CVs have run with real decoders, but not with the latest changes to the code under them. Everything else has run against a [simulated decoder](../exchanges/README.md), and on the device at most with an empty track: treat its first use on a real decoder as a test.
+**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. Writing a whole saved file back has only run against the [simulated decoder](../exchanges/README.md), so treat that on a decoder you care about as a test.
 
 ## Reading CVs
 
@@ -55,7 +55,7 @@ It returns one row per CV written:
 
 `Confirmed` is the check. `Acknowledged` can be `False` for a write that worked: the decoder acknowledges once it has stored the value, which can be after the moment the device listens.
 
-**Write down the old value first**, with `Get-DccCv.ps1`, or keep a [backup](#backing-up-comparing-and-restoring) of the decoder. A CV can hold several settings in its bits, and a wrong value is not undone by itself. A safe first try is CV 29 on a decoder you have read: bit 5 (value 32) chooses between the short address in CV 1 and the long one in CV 17 and CV 18. Read CV 29, write it with that bit flipped (38 becomes 6), try the locomotive on its address, then write the old value back.
+**Write down the old value first**, with `Get-DccCv.ps1`, or [save all of them](#saving-comparing-and-restoring-cvs). A CV can hold several settings in its bits, and a wrong value is not undone by itself. A safe first try is CV 29 on a decoder you have read: bit 5 (value 32) chooses between the short address in CV 1 and the long one in CV 17 and CV 18. Read CV 29, write it with that bit flipped (38 becomes 6), try the locomotive on its address, then write the old value back.
 
 **CV 7 and CV 8** hold the decoder's version and maker, and cannot be changed. A write to them is a command, and a write to CV 8 resets the decoder (the NMRA standard S-9.2.3 gives 8 as the value for a factory reset). They are not verified, so `Confirmed` is empty for them.
 
@@ -90,29 +90,25 @@ Addresses 1 to 127 go into CV 1 as the short address, 128 to 10239 into CV 17 an
 
 An accessory decoder is left alone. A consist address (CV 19 and 20) stays as it is, and a warning says so: while it is set, the locomotive takes driving commands there, not at its own address.
 
-## Backing up, comparing and restoring
+## Saving, comparing and restoring CVs
+
+`Get-DccCv.ps1` returns rows, so _PowerShell_'s own commands save and compare them, and `Set-DccCv.ps1` writes them back:
 
 ```powershell
-.\tools\Backup-DccCv.ps1 -Path decoder.csv
-.\tools\Backup-DccCv.ps1 -Path sounds.csv -Page 16/0, 16/1
-.\tools\Compare-DccCv.ps1 -Reference decoder.csv -Difference later.csv
-.\tools\Restore-DccCv.ps1 -Path decoder.csv -WhatIf
-.\tools\Restore-DccCv.ps1 -Path decoder.csv
+# Save CV 1 to 256; the range needs its parentheses
+.\tools\Get-DccCv.ps1 -Cv (1..256) | Export-Csv decoder.csv -NoTypeInformation
+
+# Write them back
+$rows = Import-Csv decoder.csv | Where-Object { $_.Confirmed -eq 'True' -and $_.CV -notin 7, 8, 15, 16 }
+.\tools\Set-DccCv.ps1 -Cv $rows.CV -Value $rows.Value
+
+# Compare two saved files
+Compare-Object (Import-Csv decoder.csv) (Import-Csv later.csv) -Property CV, Value
 ```
 
-A backup is a CSV file with the columns `CV31`, `CV32`, `CV`, `Value` and `Confirmed`; outside pages, `CV31` and `CV32` are empty.
+Keep the filter when writing back. An unconfirmed row is probably wrong (`Confirmed` is text after `Import-Csv`, hence `'True'`), CV 7 and CV 8 are [commands, not values](#writing-cvs), and CV 15 and CV 16 are the decoder's lock. The rows go out in ascending order, so CV 29 is written after CV 1, which can clear its bit 5.
 
-| Command | Does | Writes to the decoder |
-| --- | --- | --- |
-| `Backup-DccCv.ps1` | Reads CV 1 to 256, or those of `-Cv`, into the file. `-Page 16/0` adds CV 257 to 512 of that page | Nothing without `-Page`; with it, CV 31 and CV 32, put back at the end |
-| `Compare-DccCv.ps1` | Lists the CVs that differ, are in only one file, or are unconfirmed in either | Nothing; it needs no device |
-| `Restore-DccCv.ps1` | Writes the CVs that differ from the decoder's, in ascending order, each checked | Those CVs |
-
-A backup of all 256 CVs takes about 3 minutes, and each page as long again. An existing file is not overwritten without `-Force`. Pages `0/0` and `0/2` are refused: they reach other CVs under other numbers ([RCN-225](https://normen.railcommunity.de/RCN-225.pdf)).
-
-A restore never writes CV 7 and CV 8, nor the decoder's lock, CV 15 and CV 16, whose differences it only reports, and it skips the rows the file could not confirm. CV 31 and CV 32 only choose the pages and are set last, to the file's values or as they were. If they don't read back as a page's, the restore stops before writing that page. Writing CV 1 can clear CV 29's bit 5, so CV 29 is read again at the end and put back. The address is restored like any other CV.
-
-A restore stops before writing anything if CV 7 or CV 8 cannot be read, or differ from the file's, since the decoder may be another one; `-Force` restores despite a difference. `-WhatIf` lists what would be written; it still reads the decoder, and leaves out the pages, since reading one writes CV 31 and CV 32. `-Confirm` asks before each CV.
+CV 257 to 512 change meaning with the page that CV 31 and CV 32 select, so they are not part of this: set both, check that they read back, then read or write the page ([procedure](procedures.md#8-paged-cvs)).
 
 ## Driving and switching
 
@@ -138,8 +134,6 @@ The device has a single track output, and it is the main track while the main tr
 
 Only the last packet repeats. A command to another locomotive or to a switch ends the repeat for this one: it keeps its last speed, unless its decoder has a packet time-out set (CV 11). A locomotive in a consist takes speed and direction at its consist address.
 
-If lights and sounds answer but the locomotive does not move, please report it: ESU's software sends a command after switching the main track on, `16 01`, that these tools leave out ([unknowns](unknowns.md#12-16)).
-
 ### Switches
 
 `Set-DccSwitch.ps1 -Address 1 -Position Diverging` gives the switch decoder "activate" for about 200 ms, then "deactivate". If the command fails or is interrupted, "deactivate" goes out again; if that fails too, a warning says that the switch may still be powered, and `Set-DccTrack.ps1 Off` ends that.
@@ -161,7 +155,8 @@ The showcases are built from `Set-DccTrack.ps1` and `Set-DccLoco.ps1`, to show w
 
 It is a showcase, not a measuring instrument:
 
-- It finds what the start needs, not the current while running.
+- It finds the highest draw of a try's 2 s, the start included, so the speed step matters.
+- Each limit is tried in one direction, and the direction alternates. If forward and reverse differ, the result mixes them; a second run with `-Maximum 500` tries the limits below 500 mA the other way round.
 - It rests on the device's own cut-off, whose timing is not known.
 - Each try is a cold start, so charging the decoder's capacitors may trip it as well as the motor can.
 - The device cannot see whether the locomotive moves. One that does not respond, for a wrong address or a consist, passes on what its decoder draws at rest.

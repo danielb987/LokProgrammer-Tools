@@ -11,7 +11,7 @@ This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _Lok
 | [`docs/`](docs/) | How to use the tools, how it works, the protocol and what is still unknown |
 | [`exchanges/`](exchanges/) | The tests: what is sent and answered, byte by byte |
 | [`scripts/`](scripts/) | The reference implementation of the protocol, a PowerShell module |
-| [`tools/`](tools/) | Commands: CVs, backups, addresses, driving and switching |
+| [`tools/`](tools/) | Commands: CVs, addresses, driving and switching |
 
 ## What you need
 
@@ -59,7 +59,7 @@ This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _Lok
 
    A factory-new decoder has address 3. If you see this, everything works. If you see an error, see [Troubleshooting](docs/tools.md#troubleshooting).
 
-Writing CVs, backups, driving and the rest are in [Using the tools](docs/tools.md).
+Writing CVs, saving them to a file, driving and the rest are in [Using the tools](docs/tools.md).
 
 ## Tested with
 
@@ -70,7 +70,8 @@ Writing CVs, backups, driving and the rest are in [Using the tools](docs/tools.m
 | Bootloader | 0.1.93 |
 | ESU's software | 5.3.0 |
 | Decoders | ESU, train-o-matic |
-| PowerShell | 5.1 on Windows 11 |
+| Switch drives | _DECODERWERK_ |
+| PowerShell | 5.1 and 7 on Windows 11 |
 
 Reports from other firmware versions and decoders are welcome.
 

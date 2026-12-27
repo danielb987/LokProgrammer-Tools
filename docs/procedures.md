@@ -130,4 +130,4 @@ CV 257 to 512 are a window onto the page that CV 31 and CV 32 choose ([RCN-225](
 3. To read, read CV 31, CV 32 and the page's CVs in one session, and keep the values only if CV 31 and CV 32 read as written. To write, write the page's CVs only if the writes of CV 31 and CV 32 were both confirmed.
 4. Write the old values back.
 
-Page `0/0` is CV 1 to 256 again and page `0/2` is CV 513 to 768, so a write there would reach other CVs under other numbers: the tools refuse both.
+Page `0/0` is CV 1 to 256 again and page `0/2` is CV 513 to 768, so a write there reaches other CVs under other numbers: on page `0/0`, CV 264 is CV 8.

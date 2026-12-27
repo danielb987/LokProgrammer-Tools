@@ -10,10 +10,15 @@
     The sequence: procedures.md, section 1. Reading a CV: section 2.
 
 .PARAMETER Cv
-    The CVs to read, each 1 to 1024, in the order given. Without it: CV 7 and CV 8, the decoder's version and maker.
+    The CVs to read, each 1 to 1024, in the order given. Without it: CV 7 and CV 8, the decoder's version and maker. A range goes in parentheses: -Cv (1..256).
 
 .EXAMPLE
     ./Get-DccCv.ps1 -Port COM7 -Cv 8, 7
+
+.EXAMPLE
+    ./Get-DccCv.ps1 -Cv (1..256) | Export-Csv decoder.csv -NoTypeInformation
+
+    Saves CV 1 to 256. Writing them back: docs/tools.md, "Saving, comparing and restoring CVs".
 #>
 [CmdletBinding()]
 param(

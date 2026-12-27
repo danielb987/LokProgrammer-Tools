@@ -13,7 +13,7 @@ What [`protocol.md`](protocol.md) leaves open: commands, fields and values we se
 `16` takes one byte, `00`, `01` or `02`; what it does is unknown.
 
 - ESU's software sends `16 02` in the service-mode setup, `16 01` after a main-track `10`, and `16 02` then `16 00` before a block read.
-- The tools leave `16 01` out after a main-track `10`. Whether a locomotive moves without it is not recorded.
+- The tools leave `16 01` out after a main-track `10`. Without it, a locomotive still drove both ways (2026-12-27, `Test-DccLoco.ps1`).
 - A block request without `16 00` before it is refused with result `04`. Without `16 02`, the _ESU 50719_ still answered an information request, and the _LokSound 5 Nano_ information and memory requests.
 - On a **LokSound 5**, `16 02` together with a reset sent with head `00 00` made "verify byte" fail at random ([`procedures.md`](procedures.md#1-reads-and-writes)).
 

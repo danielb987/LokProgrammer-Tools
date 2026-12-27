@@ -5,7 +5,7 @@
 .DESCRIPTION
     A showcase, not a measuring instrument. A binary search over the main track's current limit, in steps of 10 mA: for each limit, the track goes off for 2 s and on again, the locomotive drives for -Seconds, and its speed packet goes out again every 0,5 s. If the device switches the track off on an overcurrent at any time, the limit is too low. The direction changes with each try, but a try that trips does not move it, so the locomotive can creep along: use rollers, or leave room both ways.
 
-    The result is the limit the start needs, not the current while running, and it rests on the device's own cut-off, whose timing is not known. It compares locomotives; it does not measure them exactly.
+    The result is the highest draw of a try's -Seconds, the start included, so the speed step matters. It rests on the device's own cut-off, whose timing is not known. Each limit is tried in one direction, and the direction alternates: if forward and reverse differ, the result mixes them, and a second run with -Maximum 500 tries the limits below 500 mA the other way round. It compares locomotives; it does not measure them exactly.
     The device cannot see whether the locomotive moves: watch it. One that does not respond (a wrong address, a consist) passes on what its decoder draws at rest.
 
     About 8 tries, 7 s each. The track is off again however the search ends, also after Ctrl+C.
