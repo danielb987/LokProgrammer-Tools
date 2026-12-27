@@ -1,6 +1,6 @@
 # LokProgrammer procedures
 
-How a host reads and writes decoder CVs with the [ESU LokProgrammer](https://www.esu.eu/en/products/lokprogrammer/), built on the commands of [`protocol.md`](protocol.md). The notation follows [`protocol.md`](protocol.md#2-notation): a quoted paragraph holds what backs a statement, or what ESU's software does where a procedure leaves a choice.
+How a host reads and writes decoder CVs, and drives on the main track, with the [ESU LokProgrammer](https://www.esu.eu/en/products/lokprogrammer/), built on the commands of [`protocol.md`](protocol.md). The notation follows [`protocol.md`](protocol.md#2-notation): a quoted paragraph holds what backs a statement, or what ESU's software does where a procedure leaves a choice.
 
 ## 1. Reads and writes
 
@@ -104,3 +104,30 @@ Before its first command after the port opens, a host makes sure the device answ
 > 2026-12-15, the main track on at 500 mA, 8 frames of 255 idle packets queued and the port closed at once. After reopening, the owed replies, numbered 3 to 10, came about 1,7 s apart, the last 13,8 s after the port opened, and the host's own tries 0 to 3 were answered after them. A start that took the first reply with its own number (5, from the owed ones) as its answer returned after 5,1 s with the other owed replies unread. With the drain, the start took 8,4 s for 2 owed frames and 18,8 s for 8, and a query straight after answered all nine; with nothing owed it took 0,3 s.
 
 The device keeps its state across a port close, so the track is as the last host left it: a track left on is still on, repeating its last packet. A host that wants it off sends `10 00 00 00 00` next ([`protocol.md`, section 6.3.3](protocol.md#633-10-track-mode)).
+
+## 6. Main track
+
+1. **Off:** `10 00 00 00 00`, then the track stays off for at least 1 s. While the track is on, `10` is refused unless it switches off ([`protocol.md`, section 6.3.3](protocol.md#633-10-track-mode)).
+2. **On:** `10 01 00`, the current limit in steps of 10 mA, `19`.
+3. **Idle packets:** `FF 00 FF` in a `34` frame with a repeat count of 20. Until the first packet, the rails carry nothing ([`protocol.md`, section 6.5.3](protocol.md#653-between-packets)).
+4. **Commands:** each DCC packet in a `34` frame with the main track's settings, `3A 74 14 01`, and listening window `00`. Once its queue is empty, the device repeats the last packet, so a speed packet sent last keeps a locomotive running.
+5. **Off:** `10 00 00 00 00`.
+
+An overcurrent switches the track off: the reply's status is `09`, and packets are refused with result `04` ([`protocol.md`, section 6.2](protocol.md#62-replies)). With the track off, a packet is refused with status `05` and result `04`.
+
+> ESU's software sends `16 01` after a main-track `10`. What it does is unknown ([unknowns](unknowns.md#12-16)), and the tools leave it out.
+
+## 7. Switch pulse
+
+An accessory decoder ([RCN-213](https://normen.railcommunity.de/RCN-213.pdf), section 2.1) gets "activate" with a repeat count of 28, about 200 ms, then "deactivate" with 4, both queued before the first reply is read, so the device goes on repeating "deactivate": a repeated "activate" can keep an output on. If the exchange fails or is interrupted, "deactivate" goes out again at once. Its frame is written before any reply is read, so replies still owed do not hold it back.
+
+## 8. Paged CVs
+
+CV 257 to 512 are a window onto the page that CV 31 and CV 32 choose ([RCN-225](https://normen.railcommunity.de/RCN-225.pdf)). To read or write a page:
+
+1. Read CV 31 and CV 32, to put them back later.
+2. Write the page's values to CV 31 and CV 32 ([section 3](#3-writing-a-cv)).
+3. In one session, read CV 31, CV 32 and the page's CVs, and go on only if CV 31 and CV 32 read as written. A write goes the same way, the pointers first.
+4. Write the old values back.
+
+Page `0/0` is CV 1 to 256 again and page `0/2` is CV 513 to 768, so a write there would reach other CVs under other numbers: the tools refuse both.

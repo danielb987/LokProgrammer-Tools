@@ -140,7 +140,7 @@ Bit `02` sets with the first packet after `10`, not with `10` itself, and stays 
 
 > After `10` alone, bit `02` stayed clear, polled for 2,5 s.
 >
-> With the main track on at current `00`, the first packet tripped the device: four packet frames answered status `09` and result `04`, the yellow LED blinked slowly, and a `10 00 00 00 00` straight after was accepted with status `05`.
+> With the main track on at current `00`, the first packet tripped the device: four packet frames answered status `09` and result `04`, the yellow LED blinked slowly, and a `10 00 00 00 00` straight after was accepted with status `05`. Polled with `02 00` about every 200 ms after such a trip (2026-12-27), the status stayed `09` for all 5 s of the poll, until `10 00 00 00 00` put it back to `05`.
 
 | Result | Meaning |
 | --- | --- |

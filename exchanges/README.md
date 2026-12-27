@@ -1,6 +1,6 @@
 # Exchanges
 
-The tests. Each `.txt` file holds what passes between a host and the _LokProgrammer_: what the host is asked to do, the bytes it sends, the device's replies, and the result. The files name no language, so an implementation in any other can replay them too.
+The tests. Each `.txt` file holds what passes between a host and the _LokProgrammer_: what the host is asked to do, the bytes it sends, the device's replies, and the result. The files name no language, so an implementation in any other can replay them too. The tools are tested against [a simulated decoder](#the-simulated-decoder).
 
 ```text
 source written          # from protocol.md; no file is a recording yet
@@ -42,3 +42,11 @@ From the project folder, with no _LokProgrammer_ connected:
 ```
 
 It also checks that `Set-DccCv.ps1 -WhatIf` opens no port, and that an error at the prompt ends a routine. What it cannot show is how a real device behaves.
+
+## The simulated decoder
+
+A CV read is hundreds of bytes, too long to write out in a file. [`Test-Tools.ps1`](Test-Tools.ps1) therefore runs the tools against a stand-in for the port that behaves as [`protocol.md`](../docs/protocol.md) says. It keeps the track's state, the decoder's CVs with their pages and lock, and every main-track packet with its repeat count, and it fails on anything it does not know. No _LokProgrammer_ is needed: the stand-in takes the port's place, and the script opens no real one.
+
+```powershell
+.\exchanges\Test-Tools.ps1
+```

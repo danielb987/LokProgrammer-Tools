@@ -3,7 +3,7 @@
     Finds the lowest current limit on which a locomotive starts and runs.
 
 .DESCRIPTION
-    A showcase, not a measuring instrument. A binary search over the main track's current limit, in steps of 10 mA: for each limit, the track goes off for 2 s and on again, the locomotive drives for -Seconds, and its speed packet goes out again every 0,5 s. If the device switches the track off on an overcurrent at any time, the limit is too low. The direction changes with each try, so a short track may do.
+    A showcase, not a measuring instrument. A binary search over the main track's current limit, in steps of 10 mA: for each limit, the track goes off for 2 s and on again, the locomotive drives for -Seconds, and its speed packet goes out again every 0,5 s. If the device switches the track off on an overcurrent at any time, the limit is too low. The direction changes with each try, but a try that trips does not move it, so the locomotive can creep along: use rollers, or leave room both ways.
 
     The result is the limit the start needs, not the current while running, and it rests on the device's own cut-off, whose timing is not known. It compares locomotives; it does not measure them exactly.
     The device cannot see whether the locomotive moves: watch it. One that does not respond (a wrong address, a consist) passes on what its decoder draws at rest.

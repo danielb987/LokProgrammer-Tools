@@ -1,6 +1,6 @@
 # LokProgrammer Tools
 
-Read and write the CVs of a DCC decoder with an **[ESU LokProgrammer](https://www.esu.eu/en/products/lokprogrammer/)**, from PowerShell, without ESU's software. Under the tools sits open documentation of the device's [serial protocol](docs/protocol.md) and a [reference implementation](docs/how-it-works.md) of it.
+Read, write and back up the CVs of a DCC decoder, and drive locomotives and switches, with an **[ESU LokProgrammer](https://www.esu.eu/en/products/lokprogrammer/)**, from _PowerShell_, without ESU's software. Under the tools sits open documentation of the device's [serial protocol](docs/protocol.md) and a [reference implementation](docs/how-it-works.md) of it.
 
 This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _LokSound_ are ESU's product names, used here only to say what this works with.
 
@@ -11,12 +11,12 @@ This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _Lok
 | [`docs/`](docs/) | How to use the tools, how it works, the protocol and what is still unknown |
 | [`exchanges/`](exchanges/) | The tests: what is sent and answered, byte by byte |
 | [`scripts/`](scripts/) | The reference implementation of the protocol, a PowerShell module |
-| [`tools/`](tools/) | Reading and writing CVs |
+| [`tools/`](tools/) | Commands: CVs, backups, addresses, driving and switching |
 
 ## What you need
 
 - A _LokProgrammer_ with its USB adapter, powered as ESU describes.
-- A locomotive with a DCC decoder, on the programming track and nothing else on it.
+- A locomotive with a DCC decoder. CVs are read and written with it alone on the track output, the programming track; driving and switching use the same output as the main track.
 - Windows 10 or 11. Its own Windows PowerShell 5.1 is enough; there is nothing to install besides these files.
 - ESU's software closed. Only one program can hold the port.
 
@@ -59,7 +59,7 @@ This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _Lok
 
    A factory-new decoder has address 3. If you see this, everything works. If you see an error, see [Troubleshooting](docs/tools.md#troubleshooting).
 
-Reading more CVs and writing them is in [Using the tools](docs/tools.md).
+Writing CVs, backups, driving and the rest are in [Using the tools](docs/tools.md).
 
 ## Tested with
 
