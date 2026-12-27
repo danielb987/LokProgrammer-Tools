@@ -423,6 +423,18 @@ function Get-Difference {
     }
 }
 
+# Every CV of the device, outside pages and on them.
+function Get-Memory {
+    param($Device)
+
+    $cvs = foreach ($cv in $Device.Cv.Keys | Sort-Object) { "$cv=$($Device.Cv[$cv])" }
+    $pages = foreach ($page in $Device.Pages.Keys | Sort-Object) {
+        foreach ($cv in $Device.Pages[$page].Keys | Sort-Object) { "${page}:$cv=$($Device.Pages[$page][$cv])" }
+    }
+
+    return (@($cvs) + @($pages)) -join ' '
+}
+
 # The error a script block ends in, or nothing.
 function Get-Failure {
     param([scriptblock] $Block)
@@ -476,10 +488,70 @@ function script:Connect-LokPort {
 }
 '@
 
-# Runs a tool in a PowerShell of its own, stops it while the device holds, as Ctrl+C would, and lets it finish.
-# Returns what went wrong, its warnings included, or nothing.
-function Invoke-Interrupted {
-    param($Device, [string] $Tool, [hashtable] $Arguments)
+# A host that answers every question and keeps the questions and lines, for the tools' -Confirm and -WhatIf.
+if (-not ('LokTestHost' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Management.Automation;
+using System.Management.Automation.Host;
+using System.Security;
+
+public class LokTestHost : PSHost
+{
+    Guid id = Guid.NewGuid();
+    public LokTestUI Answers = new LokTestUI();
+
+    public override CultureInfo CurrentCulture { get { return CultureInfo.CurrentCulture; } }
+    public override CultureInfo CurrentUICulture { get { return CultureInfo.CurrentUICulture; } }
+    public override Guid InstanceId { get { return id; } }
+    public override string Name { get { return "LokTestHost"; } }
+    public override Version Version { get { return new Version(1, 0); } }
+    public override PSHostUserInterface UI { get { return Answers; } }
+    public override void EnterNestedPrompt() { throw new NotSupportedException(); }
+    public override void ExitNestedPrompt() { throw new NotSupportedException(); }
+    public override void NotifyBeginApplication() { }
+    public override void NotifyEndApplication() { }
+    public override void SetShouldExit(int exitCode) { }
+}
+
+public class LokTestUI : PSHostUserInterface
+{
+    // ShouldProcess offers Yes (0), Yes to All, No (2), No to All and Suspend.
+    public int Choice;
+    public List<string> Questions = new List<string>();
+    public List<string> Lines = new List<string>();
+
+    public override int PromptForChoice(string caption, string message, Collection<ChoiceDescription> choices, int defaultChoice)
+    {
+        Questions.Add(message);
+        return Choice;
+    }
+
+    public override void Write(string value) { Lines.Add(value); }
+    public override void Write(ConsoleColor foreground, ConsoleColor background, string value) { Lines.Add(value); }
+    public override void WriteLine(string value) { Lines.Add(value); }
+    public override void WriteErrorLine(string value) { Lines.Add(value); }
+    public override void WriteWarningLine(string message) { Lines.Add(message); }
+    public override void WriteDebugLine(string message) { }
+    public override void WriteVerboseLine(string message) { }
+    public override void WriteProgress(long sourceId, ProgressRecord record) { }
+    public override PSHostRawUserInterface RawUI { get { return null; } }
+    public override string ReadLine() { throw new NotSupportedException(); }
+    public override SecureString ReadLineAsSecureString() { throw new NotSupportedException(); }
+    public override Dictionary<string, PSObject> Prompt(string caption, string message, Collection<FieldDescription> descriptions) { throw new NotSupportedException(); }
+    public override PSCredential PromptForCredential(string caption, string message, string userName, string targetName) { throw new NotSupportedException(); }
+    public override PSCredential PromptForCredential(string caption, string message, string userName, string targetName, PSCredentialTypes allowedCredentialTypes, PSCredentialUIOptions options) { throw new NotSupportedException(); }
+}
+'@
+}
+
+# A PowerShell of its own, set up to run a tool against the device: the module's port override and the sleep stand-in.
+# With a host, its questions and lines go there.
+function New-ToolRun {
+    param($Device, [string] $Tool, [hashtable] $Arguments, $TestHost)
 
     $run = {
         param($Module, $Override, $Device, $Tool, $Arguments)
@@ -496,13 +568,58 @@ function Invoke-Interrupted {
 
     $ps = [powershell]::Create()
 
-    try {
-        $null = $ps.AddScript($run.ToString())
+    if ($TestHost) {
+        $ps.Runspace = [runspacefactory]::CreateRunspace($TestHost)
+        $ps.Runspace.Open()
+    }
 
-        foreach ($argument in (Get-Module LokProgrammer).Path, $override, $Device, (Join-Path $tools $Tool), $Arguments) {
-            $null = $ps.AddArgument($argument)
+    $null = $ps.AddScript($run.ToString())
+
+    foreach ($argument in (Get-Module LokProgrammer).Path, $override, $Device, (Join-Path $tools $Tool), $Arguments) {
+        $null = $ps.AddArgument($argument)
+    }
+
+    return $ps
+}
+
+# Runs a tool whose questions are all answered with one choice: what it returned, asked, printed and warned of, and its error.
+function Invoke-Answered {
+    param($Device, [string] $Tool, [hashtable] $Arguments, [int] $Choice = 0)
+
+    $testHost = [LokTestHost]::new()
+    $testHost.Answers.Choice = $Choice
+    $ps = New-ToolRun $Device $Tool $Arguments $testHost
+    $failure = $null
+    $output = @()
+
+    try {
+        try {
+            $output = @($ps.Invoke())
+        } catch {
+            $failure = $_.Exception.Message
         }
 
+        return [pscustomobject] @{
+            Output    = $output
+            Questions = @($testHost.Answers.Questions)
+            Lines     = $testHost.Answers.Lines -join ' '
+            Warnings  = @($ps.Streams.Warning) -join ' '
+            Failure   = $failure
+        }
+    } finally {
+        $ps.Runspace.Dispose()
+        $ps.Dispose()
+    }
+}
+
+# Runs a tool in a PowerShell of its own, stops it while the device holds, as Ctrl+C would, and lets it finish.
+# Returns what went wrong, its warnings included, or nothing.
+function Invoke-Interrupted {
+    param($Device, [string] $Tool, [hashtable] $Arguments)
+
+    $ps = New-ToolRun $Device $Tool $Arguments
+
+    try {
         $null = $ps.BeginInvoke()
 
         if (-not $Device.Held.WaitOne(20000)) {
@@ -529,6 +646,10 @@ function Invoke-Interrupted {
         $ps.Dispose()
     }
 }
+
+# A folder of its own for the CV files the tests write, removed at the end.
+$temp = Join-Path ([System.IO.Path]::GetTempPath()) "lok-tools-test-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Path $temp
 
 try {
     & (Get-Module LokProgrammer) ([scriptblock]::Create($override))
@@ -790,7 +911,228 @@ try {
         Get-Difference ($message -like '*(frame 4)*') $true "the first error '$message'"
         Get-Difference ("$fromTrack" -like '*may still be on*') $true "warnings '$fromTrack'"
     }
+
+    Test-Case 'Backup-DccCv.ps1 saves CVs and a page, with a BOM, and puts the pointers back' {
+        param($Device)
+
+        $file = Join-Path $temp 'backup.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Page 16/1
+        $rows = @(Import-Csv -LiteralPath $file)
+        $bytes = [System.IO.File]::ReadAllBytes($file)
+
+        Get-Difference "$($rows.Count) $($bytes[0]) $($bytes[1]) $($bytes[2])" '512 239 187 191' 'rows and BOM'
+        $some = $rows | Where-Object { $_.CV -in '8', '300' } | ForEach-Object { '{0}/{1}:{2}={3} {4}' -f $_.CV31, $_.CV32, $_.CV, $_.Value, $_.Confirmed }
+        Get-Difference $some '/:8=151 True 16/1:300=50 True' 'CV 8, and CV 300 of page 16/1'
+        Get-Difference "$($Device.Writes -join ' '), $($Device.Cv[31]) $($Device.Cv[32])" '31=16 32=1 31=16 32=0, 16 0' 'writes, and pointers'
+    }
+
+    Test-Case 'backup, change, compare and restore bring every CV back' {
+        param($Device)
+
+        $before = Join-Path $temp 'before.csv'
+        $after = Join-Path $temp 'after.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $before -Cv (1..64) -Page 16/0
+        $memory = Get-Memory $Device
+
+        $Device.Cv[1] = 5
+        $Device.Cv[3] = 100
+        $Device.Cv[29] = 6
+        $Device.Cv[32] = 1
+        $Device.Pages['16/0'][300] = 9
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $after -Cv (1..64) -Page 16/0
+
+        $differences = & $tools/Compare-DccCv.ps1 -Reference $before -Difference $after
+        $list = @($differences | ForEach-Object { '{0}:{1} {2} {3}' -f $_.Page, $_.CV, $_.Reference, $_.Difference }) -join ', '
+        Get-Difference $list ':1 3 5, :3 21 100, :29 14 6, :32 0 1, 16/0:300 47 9' 'differences'
+
+        $restored = & $tools/Restore-DccCv.ps1 -Port TEST -Path $before
+        $list = @($restored | ForEach-Object { '{0}:{1}={2} {3}' -f $_.Page, $_.CV, $_.Value, $_.Confirmed }) -join ', '
+        Get-Difference $list ':1=3 True, :3=21 True, :29=14 True, 16/0:300=47 True, :31=16 True, :32=0 True' 'rows'
+        Get-Difference (Get-Memory $Device) $memory 'memory'
+        Get-Difference @($Device.Writes | Where-Object { $_ -match '^(7|8|15|16)=' }).Count 0 'writes to CV 7, 8, 15 or 16'
+    }
+
+    Test-Case 'Restore-DccCv.ps1 puts CV 29 back after writing CV 1 cleared its bit 5' {
+        param($Device)
+
+        $Device.Cv[29] = 38
+        $with = Join-Path $temp 'with29.csv'
+        $without = Join-Path $temp 'without29.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $with -Cv 1, 7, 8, 29
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $without -Cv 1, 7, 8
+        $Device.Cv1ClearsLong = $true
+
+        foreach ($file in $with, $without) {
+            $Device.Cv[1] = 9
+            $rows = & $tools/Restore-DccCv.ps1 -Port TEST -Path $file
+            Get-Difference "$($Device.Cv[1]) $($Device.Cv[29])" '3 38' "CV 1 and 29 after $(Split-Path $file -Leaf)"
+            Get-Difference @($rows | ForEach-Object { "$($_.CV)=$($_.Value)" }) '1=3 29=38' "rows after $(Split-Path $file -Leaf)"
+        }
+    }
+
+    Test-Case 'Restore-DccCv.ps1 -WhatIf reads, and writes nothing' {
+        param($Device)
+
+        $file = Join-Path $temp 'whatif.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Cv (1..32) -Page 16/0
+        $Device.Cv[3] = 100
+        $Device.Cv[32] = 1
+        $Device.Pages['16/0'][300] = 9
+        $writes = $Device.Writes.Count
+
+        $run = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; WhatIf = $true }
+
+        Get-Difference "$($Device.Writes.Count - $writes) $($Device.Cv[3]) $($run.Failure)" '0 100 ' 'writes, CV 3 and error'
+        Get-Difference ($run.Lines -match 'What if:.*"CV 3"') $true "lines '$($run.Lines)'"
+        Get-Difference ($run.Lines -match 'What if:.*"CV 31 and CV 32"') $true "lines '$($run.Lines)'"
+        Get-Difference ($run.Warnings -match 'Not compared with -WhatIf: page 16/0') $true "warnings '$($run.Warnings)'"
+    }
+
+    Test-Case 'Restore-DccCv.ps1 -Confirm asks once for each write, and never for a page' {
+        param($Device)
+
+        $file = Join-Path $temp 'confirm.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Cv (1..32) -Page 16/0
+        $Device.Cv[3] = 100
+        $Device.Cv[4] = 100
+        $Device.Pages['16/0'][300] = 9
+
+        $no = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Confirm = $true } -Choice 2
+        $state = "$($Device.Cv[3]) $($Device.Cv[4]) $($Device.Pages['16/0'][300]) $($Device.Cv[31]) $($Device.Cv[32])"
+        Get-Difference "$($no.Questions.Count) $state $($no.Failure)" '3 100 100 9 16 0 ' 'No to each: questions, CVs, pointers, error'
+
+        $yes = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Confirm = $true }
+        $state = "$($Device.Cv[3]) $($Device.Cv[4]) $($Device.Pages['16/0'][300])"
+        Get-Difference "$($yes.Questions.Count) $($yes.Output.Count) $state $($yes.Failure)" '3 3 21 28 47 ' 'Yes to each: questions, rows, CVs, error'
+
+        # Pointers that differ from the file's are a write of their own, and asked for.
+        $Device.Cv[32] = 1
+        $pointer = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Confirm = $true }
+        Get-Difference "$($pointer.Questions.Count) $($Device.Cv[32])" '1 0' 'pointers: questions, CV 32'
+        Get-Difference ($pointer.Questions -match 'CV 31 and CV 32') $pointer.Questions 'the question'
+    }
+
+    Test-Case 'Restore-DccCv.ps1 stops at another decoder, unless -Force' {
+        param($Device)
+
+        $file = Join-Path $temp 'other.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Cv (1..16)
+        $Device.Cv[7] = 1
+        $Device.Cv[3] = 100
+
+        $failure = Get-Failure { & $tools/Restore-DccCv.ps1 -Port TEST -Path $file }
+        $state = "$($failure.Message -like 'This may not be the file*') $($Device.Writes.Count) $($Device.Cv[3])"
+        Get-Difference $state 'True 0 100' 'without -Force: error, writes, CV 3'
+
+        $null = & $tools/Restore-DccCv.ps1 -Port TEST -Path $file -Force
+        $state = "$($Device.Cv[3]) $($Device.Cv[7]) $(@($Device.Writes | Where-Object { $_ -like '7=*' }).Count)"
+        Get-Difference $state '21 1 0' 'with -Force: CV 3, CV 7, writes to CV 7'
+    }
+
+    Test-Case 'Restore-DccCv.ps1 refuses a bad file before the port opens' {
+        param($Device)
+
+        $file = Join-Path $temp 'bad.csv'
+        $cases = @(
+            @('0,0,264,8,True', 'Page 0/0 is refused'),
+            @('0,2,264,8,True', 'Page 0/2 is refused'),
+            @('16,0,12,8,True', "a page's CV is 257 to 512"),
+            @(',,300,8,True', 'a CV outside pages is 1 to 256'),
+            @(',,3,256,True', 'a value is 0 to 255'),
+            @(',,3,1,Yes', 'Confirmed is True or False'),
+            @(",,3,1,True`n,,3,2,True", 'CV 3 is listed twice')
+        )
+
+        foreach ($case in $cases) {
+            Set-Content -LiteralPath $file -Value "CV31,CV32,CV,Value,Confirmed`n$($case[0])"
+            $failure = Get-Failure { & $tools/Restore-DccCv.ps1 -Port TEST -Path $file }
+            Get-Difference ($failure.Message -like "*$($case[1])*") $true "'$($failure.Message)' for $($case[0])"
+        }
+
+        Set-Content -LiteralPath $file -Value "CV31;CV32;CV;Value;Confirmed`n;;3;1;True"
+        $failure = Get-Failure { & $tools/Restore-DccCv.ps1 -Port TEST -Path $file }
+        Get-Difference ($failure.Message -like '*has the columns*') $true "'$($failure.Message)' for semicolons"
+        Get-Difference $Device.Opens 0 'opens'
+    }
+
+    Test-Case 'Restore-DccCv.ps1 -Force never writes CV 8 or the lock' {
+        param($Device)
+
+        $file = Join-Path $temp 'lock.csv'
+        Set-Content -LiteralPath $file -Value "CV31,CV32,CV,Value,Confirmed`n,,3,100,True`n,,7,105,True`n,,8,8,True`n,,15,1,True`n,,16,0,True"
+        $null = & $tools/Restore-DccCv.ps1 -Port TEST -Path $file -Force -WarningVariable warnings -WarningAction SilentlyContinue
+
+        Get-Difference "$($Device.Cv[3]) $($Device.Cv[8]) $($Device.Cv[15]) $($Device.Writes -join ' ')" '100 151 0 3=100' 'CV 3, 8, 15 and writes'
+        Get-Difference ("$warnings" -like '*The lock, CV 15, is 0 on the decoder and 1 in the file*') $true "warnings '$warnings'"
+    }
+
+    Test-Case 'Restore-DccCv.ps1 skips unconfirmed rows and names a CV it cannot change' {
+        param($Device)
+
+        $file = Join-Path $temp 'skip.csv'
+        Set-Content -LiteralPath $file -Value "CV31,CV32,CV,Value,Confirmed`n,,5,99,False`n,,6,99,True`n,,7,105,True`n,,8,151,True"
+        $null = $Device.ReadOnly.Add(6)
+        $rows = & $tools/Restore-DccCv.ps1 -Port TEST -Path $file -WarningVariable warnings -WarningAction SilentlyContinue
+
+        Get-Difference "$($Device.Cv[5]) $($Device.Cv[6]) $($rows.CV) $($rows.Confirmed)" '35 42 6 False' 'CV 5, CV 6 and rows'
+        Get-Difference ("$warnings" -like '*unconfirmed in the file: CV 5*Not confirmed: CV 6*') $true "warnings '$warnings'"
+    }
+
+    Test-Case 'Backup-DccCv.ps1 keeps an old file, and reads no page it could not leave' {
+        param($Device)
+
+        $file = Join-Path $temp 'keep.csv'
+        Set-Content -LiteralPath $file -Value 'old'
+
+        $failure = Get-Failure { & $tools/Backup-DccCv.ps1 -Port TEST -Path $file }
+        Get-Difference "$($failure.Message -like '*-Force overwrites it*') $($Device.Opens)" 'True 0' 'an existing file: error, opens'
+
+        foreach ($refused in '0/0', '0/2') {
+            $failure = Get-Failure { & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Force -Page $refused }
+            Get-Difference "$($failure.Message -like "*Page $refused is refused*") $($Device.Opens)" 'True 0' "page ${refused}: error, opens"
+        }
+
+        $failure = Get-Failure { & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Force -Page 16/0, 16/00 }
+        Get-Difference "$($failure.Message -like '*listed twice*') $($Device.Opens)" 'True 0' 'a page twice: error, opens'
+
+        $Device.Present = $false
+        $failure = Get-Failure { & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Force }
+        Get-Difference ($failure.Message -like 'CV 8 is not confirmed*') $true "no decoder: '$($failure.Message)'"
+
+        $Device.Present = $true
+        $null = $Device.Silent.Add(31)
+        $failure = Get-Failure { & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Force -Page 16/0 }
+        Get-Difference ($failure.Message -like '*could not be put back*') $true "silent pointers: '$($failure.Message)'"
+
+        Get-Difference "$($Device.Writes.Count) $(Get-Content -LiteralPath $file)" '0 old' 'writes, and the old file'
+    }
+
+    Test-Case 'an interrupted backup puts the pointers back and keeps the old file' {
+        param($Device)
+
+        $file = Join-Path $temp 'stopped.csv'
+        Set-Content -LiteralPath $file -Value 'old'
+        $Device.HoldCv = 300
+        Invoke-Interrupted $Device 'Backup-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Cv = [int[]] (1..8); Page = [string[]] '16/1'; Force = $true }
+
+        Get-Difference "$($Device.Cv[31]) $($Device.Cv[32]) $($Device.Mode) $(Get-Content -LiteralPath $file)" '16 0 0 old' 'pointers, track and file'
+    }
+
+    Test-Case 'Compare-DccCv.ps1 lists CVs that differ, are missing or are unconfirmed' {
+        param($Device)
+
+        $first = Join-Path $temp 'first.csv'
+        $second = Join-Path $temp 'second.csv'
+        Set-Content -LiteralPath $first -Value "CV31,CV32,CV,Value,Confirmed`n,,1,3,True`n,,2,5,True`n,,4,1,False`n,,6,6,True`n16,0,257,4,True"
+        Set-Content -LiteralPath $second -Value "CV31,CV32,CV,Value,Confirmed`n,,1,4,True`n,,3,7,True`n,,4,1,True`n,,6,6,True`n16,0,257,5,True"
+
+        $rows = & $tools/Compare-DccCv.ps1 -Reference $first -Difference $second
+        $list = @($rows | ForEach-Object { '{0}:{1} {2} {3} {4}' -f $_.Page, $_.CV, $_.Reference, $_.Difference, $_.Confirmed }) -join ', '
+        Get-Difference $list ':1 3 4 True, :2 5  True, :3  7 True, :4 1 1 False, 16/0:257 4 5 True' 'rows'
+        Get-Difference $Device.Opens 0 'opens'
+    }
 } finally {
+    Remove-Item -LiteralPath $temp -Recurse -Force
     Remove-Module LokProgrammer
 
     if ($imported) {
