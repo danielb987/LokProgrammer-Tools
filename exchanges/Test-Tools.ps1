@@ -78,6 +78,8 @@ public class LokSimDevice
     // Time, moved on by the Start-Sleep stand-in: the tools keep the track off at least 1 s before switching it on.
     public int Clock;
     int offAt = -100000;
+    int stoppedAt = -100000;
+    public List<int> OffTimes = new List<int>();          // at each switch-on, how long the track had been off
     public void Advance(int ms) { Clock += ms; }
     public static LokSimDevice Current;
 
@@ -175,6 +177,7 @@ public class LokSimDevice
 
         if (p[1] == 0 && p[2] == 0 && p[3] == 0 && p[4] == 0)
         {
+            if (Mode != 0) { stoppedAt = Clock; }
             Mode = 0; Tripped = false; AckDetection = false; packetSent = false; moving = false; overloaded = 0; Repeating = null;
             offAt = Clock;
             return Reply(0x00);
@@ -186,6 +189,7 @@ public class LokSimDevice
         if (p[3] > (p[1] == 1 ? 112 : 40)) { return Reply(0x03); }
 
         Mode = p[1]; Limit = p[3] * 10;
+        OffTimes.Add(Clock - stoppedAt);
         return Reply(0x00);
     }
 
@@ -988,6 +992,46 @@ try {
         Get-Difference ($run.Warnings -match 'Not compared with -WhatIf: page 16/0') $true "warnings '$($run.Warnings)'"
     }
 
+    Test-Case 'Restore-DccCv.ps1 restores 2 pages and puts the pointers back' {
+        param($Device)
+
+        $file = Join-Path $temp 'pages.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Cv (1..32) -Page 16/0, 16/1
+        $memory = Get-Memory $Device
+        $Device.Pages['16/0'][300] = 9
+        $Device.Pages['16/1'][300] = 10
+        $changed = Get-Memory $Device
+
+        $no = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Confirm = $true } -Choice 2
+        Get-Difference "$($no.Questions.Count) $($Device.Cv[31]) $($Device.Cv[32]) $($no.Failure)" '2 16 0 ' 'No: questions, pointers, error'
+        Get-Difference (Get-Memory $Device) $changed 'memory after No'
+
+        $yes = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Confirm = $true }
+        Get-Difference "$($yes.Questions.Count) $($Device.Cv[31]) $($Device.Cv[32]) $($yes.Failure)" '2 16 0 ' 'Yes: questions, pointers, error'
+        Get-Difference (Get-Memory $Device) $memory 'memory after Yes'
+    }
+
+    Test-Case 'a page the decoder does not switch to is neither saved nor written' {
+        param($Device)
+
+        $file = Join-Path $temp 'other-page.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Cv 7, 8 -Page 16/1
+        $Device.Pages['16/1'][300] = 9
+        $null = $Device.ReadOnly.Add(32)
+        $writes = $Device.Writes.Count
+
+        $saved = Join-Path $temp 'not-saved.csv'
+        $failure = Get-Failure { & $tools/Backup-DccCv.ps1 -Port TEST -Path $saved -Cv 8 -Page 16/1 }
+        Get-Difference "$($failure.Message -like '*does not show page 16/1*') $(Test-Path -LiteralPath $saved)" 'True False' "backup: '$($failure.Message)', file"
+
+        $failure = Get-Failure { & $tools/Restore-DccCv.ps1 -Port TEST -Path $file }
+        Get-Difference ($failure.Message -like '*does not show page 16/1*') $true "restore: '$($failure.Message)'"
+
+        # Only CV 31 and 32 were written, and nothing on a page.
+        $other = @($Device.Writes | Select-Object -Skip $writes | Where-Object { $_ -notmatch '^3[12]=' })
+        Get-Difference "$($other.Count) $($Device.Pages['16/0'][300])" '0 47' "writes '$($Device.Writes)', and CV 300 of page 16/0"
+    }
+
     Test-Case 'Restore-DccCv.ps1 -Confirm asks once for each write, and never for a page' {
         param($Device)
 
@@ -1164,6 +1208,11 @@ try {
         Get-Difference $empty 'ManufacturerId Manufacturer Address LongAddress Accessory' 'empty fields'
         Get-Difference "$($decoder.ConsistAddress) $($decoder.Version)" '13 105' 'consist from CV 19 alone, and version'
         Get-Difference ("$warnings" -like '*CV 20 is not confirmed*') $true "warnings '$warnings'"
+
+        $Device.Present = $false
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST -WarningVariable warnings -WarningAction SilentlyContinue
+        Get-Difference @($decoder.PSObject.Properties | Where-Object { $null -ne $_.Value }).Count 0 'no decoder: filled fields'
+        Get-Difference ("$warnings" -like '*No CV was confirmed*') $true "no decoder: warnings '$warnings'"
     }
 
     Test-Case 'Get-DccDecoder.ps1 holds no address for an accessory decoder or an invalid one' {
@@ -1248,9 +1297,9 @@ try {
         $rows = & $tools/Set-DccAddress.ps1 -Port TEST -Address 1013 -WarningVariable warnings -WarningAction SilentlyContinue
 
         Get-Difference ("$warnings" -like '*consist at address 5*not at 1013*') $true "consist warning '$warnings'"
-        Get-Difference @($rows | ForEach-Object { "$($_.CV) $($_.Confirmed)" }) '17 True 18 False 29 True' 'rows'
-        Get-Difference ("$warnings" -like '*Not confirmed: CV 18*') $true "read-back warning '$warnings'"
-        Get-Difference $Device.Cv[19] 5 'CV 19'
+        Get-Difference @($rows | ForEach-Object { "$($_.CV) $($_.Confirmed)" }) '17 True 18 False' 'rows, without CV 29'
+        Get-Difference ("$warnings" -like '*CV 29 is left as it was*Not confirmed: CV 18*') $true "warnings '$warnings'"
+        Get-Difference "$($Device.Cv[19]) $($Device.Cv[29])" '5 14' 'CV 19 and 29'
     }
 
     Test-Case 'Set-DccAddress.ps1 asks once, before the port opens' {
@@ -1311,9 +1360,15 @@ try {
         # Forward and reverse take turns, one try after the other. A light load, so that every try gets its packets out.
         $Device.MotorLoad = 10
         $Device.Sent.Clear()
+        $Device.OffTimes.Clear()
+        $clock = $Device.Clock
         $null = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
         $turns = @($Device.Sent | Get-Unique | Select-Object -First 6) -join ', '
         Get-Difference $turns '20 FF 00 FF, 4 03 3F A9 95, 20 FF 00 FF, 4 03 3F 29 15, 20 FF 00 FF, 4 03 3F A9 95' 'turns'
+
+        # 7 tries: 2 s off and the 1 s of Set-DccTrack.ps1 before each, and 0,8 s between the speed packets.
+        $short = @($Device.OffTimes | Where-Object { $_ -lt 3000 })
+        Get-Difference "$($Device.OffTimes.Count) $($short.Count) $($Device.Clock - $clock)" '7 0 26600' 'tries, short off times, ms waited'
 
         $Device.MotorLoad = 1001
         $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -WarningVariable warnings -WarningAction SilentlyContinue 6>$null

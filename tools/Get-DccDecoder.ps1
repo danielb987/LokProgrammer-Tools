@@ -39,6 +39,10 @@ foreach ($row in $decoder.Values) {
     }
 }
 
+if ($value.Count -eq 0) {
+    Write-Warning 'No CV was confirmed: is a decoder on the programming track?'
+}
+
 $maker = $value[8]
 $name = switch ($maker) {
     151 { 'Electronic Solutions Ulm GmbH' }

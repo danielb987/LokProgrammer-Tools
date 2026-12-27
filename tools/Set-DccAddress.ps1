@@ -3,7 +3,7 @@
     Gives a locomotive decoder an address.
 
 .DESCRIPTION
-    Writes the address of a decoder on the programming track: 1 to 127 as the short address, in CV 1, and 128 to 10239 as the long one, in CV 17 and 18. CV 29 bit 5 is set to match, its other bits stay, and CV 29 is written last. Each CV is then read back.
+    Writes the address of a decoder on the programming track: 1 to 127 as the short address, in CV 1, and 128 to 10239 as the long one, in CV 17 and 18. CV 29 bit 5 is set to match, its other bits stay, and CV 29 is written last, only once the address is confirmed. Each CV written is then read back.
     An accessory decoder (CV 29 bit 7) is left alone. A consist address (CV 19 and 20) stays as it is: while it is set, the locomotive takes driving commands there, so a warning says so.
 
     -WhatIf and -Confirm ask about the address as a whole, before the port opens.
@@ -59,16 +59,26 @@ if ($consist) {
     Write-Warning "The decoder is in a consist at address ${consist}: it takes driving commands there, not at $Address, until CV 19 and 20 are 0."
 }
 
-# CV 29 last, so a long address counts only once CV 17 and 18 hold it.
 if ($long) {
-    $cvs = 17, 18, 29
-    $values = (0xC0 -bor ($Address -shr 8)), ($Address -band 0xFF), ($configuration -bor 0x20)
+    $cvs = 17, 18
+    $values = (0xC0 -bor ($Address -shr 8)), ($Address -band 0xFF)
+    $bits = $configuration -bor 0x20
 } else {
-    $cvs = 1, 29
-    $values = $Address, ($configuration -band 0xDF)
+    $cvs = , 1
+    $values = , $Address
+    $bits = $configuration -band 0xDF
 }
 
-$null = & $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv $cvs -Value $values -Confirm:$false -WhatIf:$false
+$written = & $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv $cvs -Value $values -Confirm:$false -WhatIf:$false
+
+# CV 29 last, and only once the other CVs are confirmed: a failed write must not switch over to a half-written address.
+if (@($written | Where-Object { -not $_.Confirmed }).Count -eq 0) {
+    $null = & $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv 29 -Value $bits -Confirm:$false -WhatIf:$false
+    $cvs += 29
+    $values += $bits
+} else {
+    Write-Warning 'The address was not confirmed, so CV 29 is left as it was.'
+}
 
 # Everything read back: writing one CV can change another.
 $read = Read-DccCv $Port $cvs
