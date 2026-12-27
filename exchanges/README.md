@@ -18,6 +18,7 @@ result done
 | `request acknowledgement` | Acknowledgement detection on |
 | `request dcc MODE R W HH …, …` | DCC packets for the `main` or `programming` track, each with its repeat count and listening window, all sent before the first reply is read. The result has one word for each: `yes`, `no`, or `none` without a window |
 | `request motorola HH HH HH` | One Motorola packet |
+| `request main-packet R HH …, …` | Main-track packets through the entry point, each with its repeat count, all sent before the first reply is read |
 | `request read-cv CV` | A whole read on the programming track, from opening the port to closing it: the value, then `confirmed` or `unconfirmed` |
 | `request write-cv CV VALUE, …` | A whole write of one or more CVs; for each, `acknowledged` or `unacknowledged`, then `confirmed`, `unconfirmed` or `unchecked` |
 | `request open` | Opening the port, starting the session and closing the port |

@@ -14,6 +14,8 @@
     Invoke-LokProgrammer -Session $session -Reset 28
     Invoke-LokProgrammer -Session $session -Packet 0x78, 0x07, 0xE8, 0x97 -Tail 3
     Invoke-LokProgrammer -Session $session -Track Off
+    Invoke-LokProgrammer -Session $session -Track Main -Current 500
+    Invoke-LokProgrammer -Session $session -MainPacket @{ Repeat = 20; Packet = 0xFF, 0x00, 0xFF }
     Invoke-LokProgrammer -Session $session -Close
 #>
 
@@ -40,6 +42,9 @@ function Invoke-LokProgrammer {
         [Parameter(Mandatory, ParameterSetName = 'Packet')] [ValidateRange(1, 255)] [byte] $Tail,
         [Parameter(Mandatory, ParameterSetName = 'Reset')] [byte] $Reset,
 
+        # Main-track packets, each a hashtable of Repeat (1 to 255) and Packet (the bytes, checksum included).
+        [Parameter(Mandatory, ParameterSetName = 'MainPacket')] [hashtable[]] $MainPacket,
+
         # The session, for every job but opening it.
         [Parameter(Mandatory, ParameterSetName = 'Close')]
         [Parameter(Mandatory, ParameterSetName = 'Query')]
@@ -47,6 +52,7 @@ function Invoke-LokProgrammer {
         [Parameter(Mandatory, ParameterSetName = 'Acknowledgement')]
         [Parameter(Mandatory, ParameterSetName = 'Packet')]
         [Parameter(Mandatory, ParameterSetName = 'Reset')]
+        [Parameter(Mandatory, ParameterSetName = 'MainPacket')]
         $Session
     )
 
@@ -140,7 +146,7 @@ function Invoke-LokProgrammer {
     } elseif ($PSCmdlet.ParameterSetName -eq 'Packet') {
         # Service mode only: the command of procedures.md, section 1, step 4: the packet 5 times with a listening window,
         # then -Tail resets until the window has passed. The resets before it are the caller's (-Reset): 25 plus 3 at power-on,
-        # none after another command. Main-track packets: not built yet.
+        # none after another command.
         $resetPacket = 0x00, 0x00, 0x00
         $acks = Write-LokPacket $Session -Dcc -Mode Programming -Frame @(
             # Listening window 1: it found every acknowledgement on two ESU decoders and a train-o-matic (unknowns.md, section 3.6).
@@ -153,5 +159,22 @@ function Invoke-LokProgrammer {
     } elseif ($PSCmdlet.ParameterSetName -eq 'Reset') {
         # Resets alone, service mode: the power-on and the run-out of procedures.md, section 1, steps 3 and 5.
         $null = Write-LokPacket $Session -Dcc -Mode Programming -Frame @{ Repeat = $Reset; Window = 0; Packet = 0x00, 0x00, 0x00 }
+    } elseif ($PSCmdlet.ParameterSetName -eq 'MainPacket') {
+        # Packets on the main track, all queued before the first reply is read, so the track carries them back to
+        # back; once they are out, the device repeats the last one (protocol.md, sections 5 and 6.5.3). Window 0: the
+        # main track has nothing to listen for, since the device makes no RailCom cutout (section 6.5).
+        $frames = foreach ($entry in $MainPacket) {
+            # Repeat 0 puts nothing on the track as the first packet, and what it does later is unknown.
+            if ($entry.ContainsKey('Repeat') -and $entry.Repeat -eq 0) {
+                throw 'A packet needs a Repeat of 1 to 255.'
+            }
+
+            # A copy with the window added. Write-LokPacket checks that Repeat and Packet are there.
+            $frame = $entry.Clone()
+            $frame.Window = 0
+            $frame
+        }
+
+        $null = Write-LokPacket $Session -Dcc -Mode Main -Frame $frames
     }
 }

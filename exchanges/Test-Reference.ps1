@@ -181,6 +181,15 @@ function Invoke-Request {
             Write-LokPacket $Session -Motorola -Packet (ConvertFrom-Hex $rest)
             return 'done'
         }
+        'main-packet' {
+            # Per packet: repeat count, packet.
+            $packets = foreach ($entry in $rest -split ', ') {
+                $repeat, $packet = $entry -split ' ', 2
+                @{ Repeat = [int] $repeat; Packet = ConvertFrom-Hex $packet }
+            }
+            Invoke-LokProgrammer -Session $Session -MainPacket $packets
+            return 'done'
+        }
         'read-cv' {
             $row = & $PSScriptRoot/../tools/Get-DccCv.ps1 -Port TEST -Cv $rest
             return '{0} {1}' -f $row.Value, $(if ($row.Confirmed) { 'confirmed' } else { 'unconfirmed' })

@@ -1,0 +1,40 @@
+# Main-track packets with Invoke-LokProgrammer -MainPacket: protocol.md, sections 5, 6.2 and 6.5.
+source written
+
+# Idles and a stop for address 3: both frames go out before the first reply is read, and the 80 as 80 80.
+request main-packet 20 FF 00 FF, 4 03 3F 80 BC
+> 7F 7F 01 00 34 3A 74 14 01 14 00 FF 00 FF 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 00 07 00 81
+< 7F 7F 02 01 07 00 81
+result done
+
+# The track is off: refused with 04.
+count 10
+request main-packet 4 03 3F 80 BC
+> 7F 7F 01 10 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 10 05 04 81
+result error The track is off.
+
+# The same with bit 04 clear, as on an empty main track.
+count 18
+request main-packet 4 03 3F 80 BC
+> 7F 7F 01 18 34 3A 74 14 01 04 00 03 3F 80 80 BC 81
+< 7F 7F 02 18 01 04 81
+result error The track is off.
+
+# An overcurrent: status 09 and result 04. Both replies are read before the error.
+count 20
+request main-packet 4 03 90 93, 4 03 3F 82 BE
+> 7F 7F 01 20 34 3A 74 14 01 04 00 03 90 93 81
+> 7F 7F 01 21 34 3A 74 14 01 04 00 03 3F 82 BE 81
+< 7F 7F 02 20 09 04 81
+< 7F 7F 02 21 09 04 81
+result error overcurrent
+
+# An overcurrent is an error even with result 00, and with bit 04 set (not seen: the bit varies with what is on the track).
+count 30
+request main-packet 4 03 3F 82 BE
+> 7F 7F 01 30 34 3A 74 14 01 04 00 03 3F 82 BE 81
+< 7F 7F 02 30 0D 00 81
+result error overcurrent
