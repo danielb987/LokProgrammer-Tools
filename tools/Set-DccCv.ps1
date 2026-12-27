@@ -9,16 +9,20 @@
 
     The sequence: procedures.md, section 1. Writing a CV: section 3.
 
-    CV 7 and CV 8 hold the decoder's version and maker and cannot be changed; a write to them is a command, and a
-    write to CV 8 resets the decoder. RCN-216 gives them a 1 s window, and nothing reads back, so they are not verified.
+    CV 7 and CV 8 hold the decoder's version and maker and cannot be changed; a write to them is a command, and a write to CV 8 resets the decoder. RCN-216 gives them a 1 s window, and nothing reads back, so they are not verified.
 
 .EXAMPLE
     ./Set-DccCv.ps1 -Port COM7 -Cv 29 -Value 6
 
 .EXAMPLE
     ./Set-DccCv.ps1 -Cv 3, 4 -Value 10, 12
+
+.EXAMPLE
+    ./Set-DccCv.ps1 -Cv 29 -Value 6 -WhatIf
+
+    Says what it would write, and opens no port. With -Confirm in its place, it asks before each CV.
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [string] $Port = 'COM7',
     [Parameter(Mandatory)] [ValidateRange(1, 1024)] [int[]] $Cv,
@@ -27,11 +31,25 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. $PSScriptRoot/LokProgrammer.ps1
+Import-Module $PSScriptRoot/../scripts/LokProgrammer.psm1 -Scope Local
 
 # Checked before the port opens: nothing is sent for a call that cannot be carried out.
 if ($Cv.Count -ne $Value.Count) {
     throw '-Cv and -Value need the same number of items: each CV gets its value.'
+}
+
+# -WhatIf and -Confirm: every question comes before the port opens, so the track is never on while one waits for its answer.
+# $writes holds the positions in -Cv of the writes to carry out: all of them without either switch.
+$writes = @(
+    for ($i = 0; $i -lt $Cv.Count; $i++) {
+        if ($PSCmdlet.ShouldProcess("CV $($Cv[$i])", "Write $($Value[$i])")) {
+            $i
+        }
+    }
+)
+
+if ($writes.Count -eq 0) {
+    return
 }
 
 $session = Invoke-LokProgrammer -Port $Port
@@ -48,9 +66,8 @@ try {
     # Power-on resets (step 3), with the 3 that open the first command sequence.
     Invoke-LokProgrammer -Session $session -Reset 28
 
-    for ($i = 0; $i -lt $Cv.Count; $i++) {
-        # CV 1 is sent as 0; CVs above 256 put their two high bits into the
-        # instruction byte.
+    foreach ($i in $writes) {
+        # CV 1 is sent as 0; CVs above 256 put their two high bits into the instruction byte.
         $index = $Cv[$i] - 1
         $high = $index -shr 8
         $low = $index -band 0xFF
@@ -58,8 +75,7 @@ try {
         # Not $value: names ignore case, and that is the -Value parameter.
         $byte = $Value[$i]
 
-        # One "write byte" packet, 0111 11AA: the decoder stores the byte. Its window is 100 ms, which is 9 resets after
-        # the command; 1 s for CV 7 and CV 8, which is 126 (section 1, step 4).
+        # One "write byte" packet, 0111 11AA: the decoder stores the byte. Its window is 100 ms, which is 9 resets after the command; 1 s for CV 7 and CV 8, which is 126 (section 1, step 4).
         if ($Cv[$i] -eq 7 -or $Cv[$i] -eq 8) {
             $tail = 126
         } else {
@@ -73,9 +89,8 @@ try {
         # CV 7 and CV 8 keep their value, so there is nothing to check: Confirmed is $null.
         $confirmed = $null
 
-        # One "verify byte" packet checks what was stored. A write is acknowledged once the decoder has stored
-        # the value, which can be after the command packets, where the device does not listen (unknowns.md,
-        # section 3.6): Acknowledged can be false for a write that worked. Confirmed is the check.
+        # One "verify byte" packet checks what was stored.
+        # A write is acknowledged once the decoder has stored the value, which can be after the command packets, where the device does not listen (unknowns.md, section 3.6): Acknowledged can be false for a write that worked. Confirmed is the check.
         if ($Cv[$i] -ne 7 -and $Cv[$i] -ne 8) {
             $first = 0x74 -bor $high
             $check = $first -bxor $low -bxor $byte

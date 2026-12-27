@@ -39,8 +39,10 @@ A read takes about 2 seconds, plus about 1 second for each CV. The track is swit
 | `-Cv` | One or more CV numbers, 1 to 1024 |
 | `-Value` | The value for each CV, 0 to 255. As many values as CVs: the first CV gets the first value |
 | `-Port` | The COM port. `COM7` if left out |
+| `-WhatIf` | Says what it would write, and does nothing |
+| `-Confirm` | Asks before each CV; all questions come before the track goes on |
 
-It returns one row per CV:
+It returns one row per CV written:
 
 | Column | Meaning |
 | --- | --- |
@@ -70,7 +72,7 @@ It returns one row per CV:
 To switch the track off by hand:
 
 ```powershell
-. .\tools\LokProgrammer.ps1
+Import-Module .\scripts\LokProgrammer.psm1
 $session = Invoke-LokProgrammer -Port COM7
 Invoke-LokProgrammer -Session $session -Track Off
 Invoke-LokProgrammer -Session $session -Close

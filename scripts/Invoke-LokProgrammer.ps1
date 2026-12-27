@@ -3,7 +3,7 @@
     One entry point to the LokProgrammer: session, queries, track and packets.
 
 .DESCRIPTION
-    Sketch. Each job hands over to the routine that does it; opening also starts the session
+    Each job hands over to the routine that does it; opening also starts the session
     (procedures.md, section 5).
 
 .EXAMPLE
@@ -62,10 +62,13 @@ function Invoke-LokProgrammer {
 
             if ($reason -is [System.UnauthorizedAccessException]) {
                 throw [System.UnauthorizedAccessException]::new("$Port is in use by another program, such as ESU's software, or by an earlier run that did not close it.", $reason)
-            } elseif ($reason -is [System.IO.FileNotFoundException] -or $reason -is [System.ArgumentException]) {
-                # GetPortNames lists the serial ports the host has.
-                $present = [System.IO.Ports.SerialPort]::GetPortNames() -join ', '
-                throw [System.IO.FileNotFoundException]::new("There is no serial port $Port. Ports present: $present.", $reason)
+            }
+
+            # GetPortNames lists the serial ports the host has. The list decides, not the error's type: Windows PowerShell 5.1 raises a plain IOException for a missing port, as it does for other failures.
+            $present = [System.IO.Ports.SerialPort]::GetPortNames()
+
+            if ($Port -notin $present) {
+                throw [System.IO.FileNotFoundException]::new("There is no serial port $Port. Ports present: $($present -join ', ').", $reason)
             }
 
             # Any other reason: pass the error on as it is.

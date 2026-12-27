@@ -17,10 +17,13 @@ ESU's software was not decompiled or disassembled.
 The scripts are a reference implementation of [`protocol.md`](protocol.md). The entry point is [`Invoke-LokProgrammer`](../scripts/Invoke-LokProgrammer.ps1). It opens the port and starts the session, then hands every other job to its routine:
 
 ```powershell
+Import-Module .\scripts\LokProgrammer.psm1
 $session = Invoke-LokProgrammer -Port COM7
 Invoke-LokProgrammer -Session $session -Query
 Invoke-LokProgrammer -Session $session -Close
 ```
+
+The module [`LokProgrammer.psm1`](../scripts/LokProgrammer.psm1) loads the entry point and every routine below. PowerShell keeps a loaded module as it was: after editing a routine, run `Import-Module` again with `-Force`, or the tools go on using the old one. The [exchanges](../exchanges/README.md) test the scripts without a device.
 
 Each routine cites the sections it rests on. The routines hold only what is specific to the _LokProgrammer_; what a track protocol defines belongs to the tools. They are written to be read, with literal bytes, straight-line code and simple loops, so a port to any other language stays obvious:
 

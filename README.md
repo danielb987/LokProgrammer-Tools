@@ -9,7 +9,8 @@ This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _Lok
 | Path | What |
 | --- | --- |
 | [`docs/`](docs/) | How to use the tools, how it works, the protocol and what is still unknown |
-| [`scripts/`](scripts/) | The reference implementation of the protocol |
+| [`exchanges/`](exchanges/) | The tests: what is sent and answered, byte by byte |
+| [`scripts/`](scripts/) | The reference implementation of the protocol, a PowerShell module |
 | [`tools/`](tools/) | Reading and writing CVs |
 
 ## What you need

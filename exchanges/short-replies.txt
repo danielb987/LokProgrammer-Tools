@@ -1,0 +1,39 @@
+# Replies that lack their data. The protocol has none, and no device was seen sending one: each must end in an error, not in a value.
+source written
+
+# No acknowledgement byte, though the first frame listens for one.
+request dcc programming 5 1 74 07 4E 3D, 3 0 00 00 00
+> 7F 7F 01 00 34 3A 64 12 02 05 01 74 07 4E 3D 81
+> 7F 7F 01 01 34 3A 64 12 02 03 00 00 00 00 81
+< 7F 7F 02 00 07 00 81
+< 7F 7F 02 01 07 00 81
+result error no acknowledgement byte
+
+# A query answered with two bytes for four.
+request query
+> 7F 7F 01 02 02 00 81
+< 7F 7F 02 02 05 00 97 00 81
+result error 02 00 answered
+
+# The same in a CV read: it ends, and the track goes off.
+request read-cv 8
+# Open: the device answers a query.
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+# Off, the programming track at 400 mA, acknowledgement detection, 28 resets.
+> 7F 7F 01 01 10 00 00 00 00 81
+< 7F 7F 02 01 05 00 81
+> 7F 7F 01 02 10 02 00 28 19 81
+< 7F 7F 02 02 05 00 81
+> 7F 7F 01 03 14 01 0C 05 81
+< 7F 7F 02 03 05 00 81
+> 7F 7F 01 04 34 3A 64 12 02 1C 00 00 00 00 81
+< 7F 7F 02 04 07 00 81
+> 7F 7F 01 05 34 3A 64 12 02 05 01 78 07 E0 9F 81
+> 7F 7F 01 06 34 3A 64 12 02 03 00 00 00 00 81
+< 7F 7F 02 05 07 00 81
+< 7F 7F 02 06 07 00 81
+# Off.
+> 7F 7F 01 07 10 00 00 00 00 81
+< 7F 7F 02 07 05 00 81
+result error no acknowledgement byte

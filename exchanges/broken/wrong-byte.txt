@@ -1,0 +1,7 @@
+# A control: this file is wrong on purpose, and its replay must fail.
+source written
+
+request track off
+> 7F 7F 01 00 10 00 00 00 01 81
+< 7F 7F 02 00 05 00 81
+result done

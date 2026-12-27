@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Returns the four answer bytes of each query, undecoded. Throws if a
-    reply answers another frame or is refused. See protocol.md, section 6.3.2.
+    reply answers another frame, is refused or is too short. See protocol.md, section 6.3.2.
 
 .PARAMETER Session
     The session, as Connect-LokPort returned it.
@@ -24,8 +24,8 @@ function Get-LokDevice {
         $sent = Send-LokFrame $Session @(0x02, $index)
         $reply = Receive-LokFrame $Session
 
-        # The reply to this frame (section 5), and carried out (section 6.2).
-        if ($reply[3] -ne $sent[3] -or $reply[5] -ne 0x00) {
+        # The reply to this frame (section 5), carried out (section 6.2), with its four data bytes (section 6.3.2).
+        if ($reply[3] -ne $sent[3] -or $reply[5] -ne 0x00 -or $reply.Length -lt 10) {
             throw ('02 {0:X2} answered {1}' -f $index, [BitConverter]::ToString($reply))
         }
 

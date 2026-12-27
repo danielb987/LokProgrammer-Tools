@@ -1,0 +1,7 @@
+# A control: this file is wrong on purpose, and its replay must fail.
+source written
+
+request dcc programming 5 1 74 07 4E 3D
+> 7F 7F 01 00 34 3A 64 12 02 05 01 74 07 4E 3D 81
+< 7F 7F 02 00 07 00 00 81
+result yes

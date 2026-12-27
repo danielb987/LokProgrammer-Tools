@@ -1,0 +1,49 @@
+# Queries, track and acknowledgement detection: protocol.md, sections 6.3.2 to 6.3.4. The answers are those of section 6.3.2.
+source written
+
+request query
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 05 00 97 00 00 00 81
+> 7F 7F 01 01 02 01 81
+< 7F 7F 02 01 05 00 FD 00 00 01 81
+> 7F 7F 01 02 02 02 81
+< 7F 7F 02 02 05 00 FF FF FF FF 81
+> 7F 7F 01 03 02 03 81
+< 7F 7F 02 03 05 00 FF FF FF FF 81
+> 7F 7F 01 04 02 04 81
+< 7F 7F 02 04 05 00 5D 00 01 00 81
+> 7F 7F 01 05 02 05 81
+< 7F 7F 02 05 05 00 4B 8D 90 2B 81
+> 7F 7F 01 06 02 06 81
+< 7F 7F 02 06 05 00 87 00 01 00 81
+> 7F 7F 01 07 02 07 81
+< 7F 7F 02 07 05 00 96 8D 90 2B 81
+> 7F 7F 01 08 02 08 81
+< 7F 7F 02 08 05 00 00 00 00 00 81
+result 97 00 00 00, FD 00 00 01, FF FF FF FF, FF FF FF FF, 5D 00 01 00, 4B 8D 90 2B, 87 00 01 00, 96 8D 90 2B, 00 00 00 00
+
+request track off
+> 7F 7F 01 09 10 00 00 00 00 81
+< 7F 7F 02 09 05 00 81
+result done
+
+request track main 1000
+> 7F 7F 01 0A 10 01 00 64 19 81
+< 7F 7F 02 0A 05 00 81
+result done
+
+# Refused with 04: the track is on.
+request track main 500
+> 7F 7F 01 0B 10 01 00 32 19 81
+< 7F 7F 02 0B 05 04 81
+result error 10 answered
+
+request track programming 400
+> 7F 7F 01 0C 10 02 00 28 19 81
+< 7F 7F 02 0C 05 00 81
+result done
+
+request acknowledgement
+> 7F 7F 01 0D 14 01 0C 05 81
+< 7F 7F 02 0D 05 00 81
+result done

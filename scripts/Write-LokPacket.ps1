@@ -9,8 +9,8 @@
     Once its queue is empty, the device repeats the last packet until the next one arrives (section 6.5.3):
     end a call with resets where a repeat of its last packet would matter.
     Motorola: sends one packet in one 30 frame; Motorola has no acknowledgement.
-    Receives every reply before checking any, then throws on the first that answers another frame or is
-    refused. See protocol.md, sections 5, 6.4 and 6.5.
+    Receives every reply before checking any, then throws on the first that answers another frame, is
+    refused, or lacks the acknowledgement its frame asked for. See protocol.md, sections 5, 6.4 and 6.5.
 
 .PARAMETER Session
     The session, as Connect-LokPort returned it.
@@ -127,6 +127,11 @@ function Write-LokPacket {
 
     for ($i = 0; $i -lt $Frame.Count; $i++) {
         if ($Frame[$i].Window -ne 0) {
+            # Without this check, a missing byte would read as an acknowledgement: $null -ne 0 is true.
+            if ($replies[$i].Length -lt 7) {
+                throw ('{0:X2} answered {1}, with no acknowledgement byte' -f $payloads[$i][0], [BitConverter]::ToString($replies[$i]))
+            }
+
             $acks[$i] = $replies[$i][6] -ne 0x00
         }
     }

@@ -1,0 +1,22 @@
+# Packets: protocol.md, sections 5, 6.4 and 6.5.
+source written
+
+# Both frames go out before the first reply is read.
+request dcc programming 5 1 74 07 4E 3D, 3 0 00 00 00
+> 7F 7F 01 00 34 3A 64 12 02 05 01 74 07 4E 3D 81
+> 7F 7F 01 01 34 3A 64 12 02 03 00 00 00 00 81
+< 7F 7F 02 00 07 00 06 81
+< 7F 7F 02 01 07 00 81
+result yes none
+
+# An 80 inside the packet goes out as 80 80.
+request dcc main 1 0 03 3D 97 80 29
+> 7F 7F 01 02 34 3A 74 14 01 01 00 03 3D 97 80 80 29 81
+< 7F 7F 02 02 07 00 81
+result none
+
+# Motorola: address 21, step 1 forward.
+request motorola 38 0C 40
+> 7F 7F 01 03 30 1A B6 14 0A 02 12 38 0C 40 81
+< 7F 7F 02 03 07 00 81
+result done

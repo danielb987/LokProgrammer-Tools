@@ -3,8 +3,7 @@
     Reads CVs from a decoder on an ESU LokProgrammer's programming track.
 
 .DESCRIPTION
-    Reads each CV bit by bit with RCN-216's direct-mode packets, then
-    checks the value with "verify byte".
+    Reads each CV bit by bit with RCN-216's direct-mode packets, then checks the value with "verify byte".
     Close the LokProgrammer software first: only one program can hold the port.
     Everything goes through Invoke-LokProgrammer.
 
@@ -21,7 +20,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. $PSScriptRoot/LokProgrammer.ps1
+Import-Module $PSScriptRoot/../scripts/LokProgrammer.psm1 -Scope Local
 
 $session = Invoke-LokProgrammer -Port $Port
 
@@ -38,14 +37,12 @@ try {
     Invoke-LokProgrammer -Session $session -Reset 28
 
     foreach ($number in $Cv) {
-        # CV 1 is sent as 0; CVs above 256 put their two high bits into the
-        # instruction byte.
+        # CV 1 is sent as 0; CVs above 256 put their two high bits into the instruction byte.
         $index = $number - 1
         $high = $index -shr 8
         $low = $index -band 0xFF
 
-        # Eight "verify bit" packets ask "is bit n zero?"; an acknowledgement
-        # means it is.
+        # Eight "verify bit" packets ask "is bit n zero?"; an acknowledgement means it is.
         $value = 0
 
         for ($bit = 0; $bit -lt 8; $bit++) {
