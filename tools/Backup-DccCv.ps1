@@ -43,7 +43,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. $PSScriptRoot/DccCvFile.ps1
+. $PSScriptRoot/DccCvHelpers.ps1
 
 # The call is checked before the port opens.
 $pages = @(foreach ($name in $Page) { ConvertFrom-DccCvPage $name })

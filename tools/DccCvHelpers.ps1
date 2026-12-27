@@ -1,4 +1,4 @@
-# CV files and pages, for Backup-DccCv.ps1, Compare-DccCv.ps1 and Restore-DccCv.ps1, which dot-source this file. Not a command of its own.
+# Helpers for the CV tools in this folder, which dot-source this file. Not a command of its own.
 #
 # A CV file is CSV, comma-separated, UTF-8 with BOM, with the columns CV31, CV32, CV, Value and Confirmed. Outside pages, CV31 and CV32 are empty and CV is 1 to 256. On a page, they hold its pointers and CV is 257 to 512.
 
@@ -130,6 +130,32 @@ function Read-DccCv {
     }
 
     return $read
+}
+
+# The consist address that CV 19 and 20 give, or nothing (RCN-225): CV 20 holds the hundreds of a long one, bit 7 of both
+# means something else, and only 1 to 10239 count. A decoder without CV 20 does not confirm it, so CV 20 then counts as 0.
+function Get-DccConsistAddress {
+    param([hashtable] $Read)
+
+    if (-not $Read[19].Confirmed) {
+        return
+    }
+
+    $address = $Read[19].Value -band 0x7F
+
+    if ($Read[20].Confirmed) {
+        $address += 100 * ($Read[20].Value -band 0x7F)
+    }
+
+    if ($address -lt 1 -or $address -gt 10239) {
+        return
+    }
+
+    if (-not $Read[20].Confirmed) {
+        Write-Warning 'CV 20 is not confirmed: if the decoder has it, the consist address may be longer.'
+    }
+
+    return $address
 }
 
 # A page written and then read back, CV 31 and 32 with its CVs, must still be chosen.

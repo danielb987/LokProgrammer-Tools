@@ -37,7 +37,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. $PSScriptRoot/DccCvFile.ps1
+. $PSScriptRoot/DccCvHelpers.ps1
 
 # The whole file is checked before the port opens.
 $file = @(Import-DccCvFile $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))

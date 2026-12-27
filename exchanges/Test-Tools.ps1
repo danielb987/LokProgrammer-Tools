@@ -1131,6 +1131,141 @@ try {
         Get-Difference $list ':1 3 4 True, :2 5  True, :3  7 True, :4 1 1 False, 16/0:257 4 5 True' 'rows'
         Get-Difference $Device.Opens 0 'opens'
     }
+
+    Test-Case 'Get-DccDecoder.ps1 names the maker, the address and the consist' {
+        param($Device)
+
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        Get-Difference "$($decoder.ManufacturerId) $($decoder.Manufacturer) $($decoder.Version)" '151 Electronic Solutions Ulm GmbH 105' 'maker and version'
+        $state = "$($decoder.Address) $($decoder.LongAddress) $($null -eq $decoder.ConsistAddress) $($decoder.Accessory)"
+        Get-Difference $state '3 False True False' 'short address, consist and accessory'
+
+        # CV 19 and 20 with bit 7 set, which is not part of the address.
+        $Device.Cv[8] = 78
+        $Device.Cv[29] = 46
+        $Device.Cv[19] = 141
+        $Device.Cv[20] = 138
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        $state = "$($decoder.Manufacturer) $($decoder.Address) $($decoder.LongAddress) $($decoder.ConsistAddress)"
+        Get-Difference $state 'Tehnologistic (train-O-matic) 1000 True 1013' 'long address and consist'
+        Get-Difference $Device.Writes.Count 0 'writes'
+    }
+
+    Test-Case 'Get-DccDecoder.ps1 leaves what it cannot confirm empty' {
+        param($Device)
+
+        foreach ($cv in 8, 20, 29) {
+            $null = $Device.Silent.Add($cv)
+        }
+
+        $Device.Cv[19] = 13
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST -WarningVariable warnings -WarningAction SilentlyContinue
+        $empty = @($decoder.PSObject.Properties | Where-Object { $null -eq $_.Value } | ForEach-Object Name)
+        Get-Difference $empty 'ManufacturerId Manufacturer Address LongAddress Accessory' 'empty fields'
+        Get-Difference "$($decoder.ConsistAddress) $($decoder.Version)" '13 105' 'consist from CV 19 alone, and version'
+        Get-Difference ("$warnings" -like '*CV 20 is not confirmed*') $true "warnings '$warnings'"
+    }
+
+    Test-Case 'Get-DccDecoder.ps1 holds no address for an accessory decoder or an invalid one' {
+        param($Device)
+
+        $Device.Cv[29] = 142
+        $Device.Cv[19] = 5
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        $state = "$($decoder.Accessory) $($null -eq $decoder.Address) $($null -eq $decoder.LongAddress) $($null -eq $decoder.ConsistAddress)"
+        Get-Difference $state 'True True True True' 'accessory decoder: accessory, then empty address, long and consist'
+
+        $Device.Cv[29] = 14
+        $Device.Cv[1] = 0
+        $Device.Cv[19] = 0
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        Get-Difference "$($null -eq $decoder.Address) $($decoder.LongAddress) $($null -eq $decoder.ConsistAddress)" 'True False True' 'CV 1 is 0'
+
+        # A long address needs CV 17 from 192 to 231, and 0 is not one.
+        $Device.Cv[29] = 46
+
+        foreach ($pair in @(@(3, 232), @(232, 0), @(192, 0))) {
+            $Device.Cv[17], $Device.Cv[18] = $pair
+            $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+            Get-Difference "$($null -eq $decoder.Address) $($decoder.LongAddress)" 'True True' "CV 17 and 18 = $pair"
+        }
+    }
+
+    Test-Case 'Get-DccDecoder.ps1 reads an extended maker number from CV 107 and 108' {
+        param($Device)
+
+        $Device.Cv[8] = 238
+        $Device.Cv[107] = 17
+        $Device.Cv[108] = 4
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        Get-Difference "$($decoder.ManufacturerId) $($null -eq $decoder.Manufacturer)" '260 True' 'maker, from bits 0 to 3 of CV 107'
+    }
+
+    Test-Case 'Set-DccAddress.ps1 writes long and short addresses, CV 29 last' {
+        param($Device)
+
+        $rows = & $tools/Set-DccAddress.ps1 -Port TEST -Address 1013
+        Get-Difference $Device.Writes '17=195 18=245 29=46' 'writes of 1013'
+        Get-Difference @($rows | ForEach-Object { "$($_.CV)=$($_.Value) $($_.Confirmed)" }) '17=195 True 18=245 True 29=46 True' 'rows of 1013'
+
+        # A decoder that clears bit 5 itself when CV 1 is written.
+        $Device.Writes.Clear()
+        $Device.Cv1ClearsLong = $true
+        $null = & $tools/Set-DccAddress.ps1 -Port TEST -Address 5
+        Get-Difference "$($Device.Writes) $($Device.Cv[1]) $($Device.Cv[29])" '1=5 29=14 5 14' 'writes and CVs of 5'
+
+        $cases = @(
+            @(127, '1=127 29=14'),
+            @(128, '17=192 18=128 29=46'),
+            @(10239, '17=231 18=255 29=46')
+        )
+
+        foreach ($case in $cases) {
+            $Device.Writes.Clear()
+            $null = & $tools/Set-DccAddress.ps1 -Port TEST -Address $case[0]
+            Get-Difference $Device.Writes $case[1] "writes of $($case[0])"
+        }
+    }
+
+    Test-Case 'Set-DccAddress.ps1 writes nothing to an accessory or silent decoder' {
+        param($Device)
+
+        $Device.Cv[29] = 142
+        $failure = Get-Failure { & $tools/Set-DccAddress.ps1 -Port TEST -Address 1013 }
+        Get-Difference ($failure.Message -like '*accessory decoder*') $true "accessory: '$($failure.Message)'"
+
+        $null = $Device.Silent.Add(29)
+        $failure = Get-Failure { & $tools/Set-DccAddress.ps1 -Port TEST -Address 1013 }
+        Get-Difference ($failure.Message -like 'CV 29 is not confirmed*') $true "silent: '$($failure.Message)'"
+        Get-Difference $Device.Writes.Count 0 'writes'
+    }
+
+    Test-Case 'Set-DccAddress.ps1 warns of a consist, and reports a CV that did not take' {
+        param($Device)
+
+        $Device.Cv[19] = 5
+        $null = $Device.ReadOnly.Add(18)
+        $rows = & $tools/Set-DccAddress.ps1 -Port TEST -Address 1013 -WarningVariable warnings -WarningAction SilentlyContinue
+
+        Get-Difference ("$warnings" -like '*consist at address 5*not at 1013*') $true "consist warning '$warnings'"
+        Get-Difference @($rows | ForEach-Object { "$($_.CV) $($_.Confirmed)" }) '17 True 18 False 29 True' 'rows'
+        Get-Difference ("$warnings" -like '*Not confirmed: CV 18*') $true "read-back warning '$warnings'"
+        Get-Difference $Device.Cv[19] 5 'CV 19'
+    }
+
+    Test-Case 'Set-DccAddress.ps1 asks once, before the port opens' {
+        param($Device)
+
+        $whatIf = Invoke-Answered $Device 'Set-DccAddress.ps1' @{ Port = 'TEST'; Address = 1013; WhatIf = $true }
+        Get-Difference "$($Device.Opens) $($whatIf.Failure)" '0 ' '-WhatIf: opens and error'
+        Get-Difference ($whatIf.Lines -match 'What if:.*long address 1013') $true "lines '$($whatIf.Lines)'"
+
+        $no = Invoke-Answered $Device 'Set-DccAddress.ps1' @{ Port = 'TEST'; Address = 1013; Confirm = $true } -Choice 2
+        Get-Difference "$($no.Questions.Count) $($Device.Opens) $($no.Failure)" '1 0 ' 'No: questions, opens and error'
+
+        $yes = Invoke-Answered $Device 'Set-DccAddress.ps1' @{ Port = 'TEST'; Address = 1013; Confirm = $true }
+        Get-Difference "$($yes.Questions.Count) $($Device.Writes) $($yes.Failure)" '1 17=195 18=245 29=46 ' 'Yes: questions, writes and error'
+    }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
     Remove-Module LokProgrammer

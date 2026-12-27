@@ -25,7 +25,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-. $PSScriptRoot/DccCvFile.ps1
+. $PSScriptRoot/DccCvHelpers.ps1
 
 $old = @{}
 $new = @{}
