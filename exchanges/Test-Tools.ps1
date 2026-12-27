@@ -63,10 +63,22 @@ public class LokSimDevice
     public string Fault;                                  // the first thing no tool should do
     public int Opens;
 
-    // For interruption tests: at this main-track frame, counted from 1, Write waits for Release.
+    // For interruption tests: at this main-track frame, counted from 1, or at the first command for this CV, Write
+    // waits for Release.
     public int HoldAt;
+    public int HoldCv;
+    bool hold;
     public ManualResetEvent Held = new ManualResetEvent(false);
     public ManualResetEvent Release = new ManualResetEvent(false);
+
+    // Time, moved on by the Start-Sleep stand-in: the tools keep the track off at least 1 s before switching it on.
+    public int Clock;
+    int offAt = -100000;
+    public void Advance(int ms) { Clock += ms; }
+    public static LokSimDevice Current;
+
+    LokSimPort port;
+    public bool PortOpen { get { return port != null && !port.Closed; } }
 
     public LokSimDevice()
     {
@@ -87,11 +99,19 @@ public class LokSimDevice
         factory = new Dictionary<int, byte>(Cv);
     }
 
-    public LokSimPort Open() { Opens++; return new LokSimPort(this); }
+    // One opening at a time, as a serial port allows.
+    public LokSimPort Open()
+    {
+        if (PortOpen) { Report("the port was opened while it was open"); }
+        Opens++;
+        port = new LokSimPort(this);
+        return port;
+    }
 
     public void Report(string problem)
     {
-        if (Fault == null) { Fault = problem; }
+        // Empty as well as null: PowerShell stores a $null as an empty string, and a cleared Fault must record again.
+        if (String.IsNullOrEmpty(Fault)) { Fault = problem; }
         throw new InvalidOperationException(problem);
     }
 
@@ -115,9 +135,11 @@ public class LokSimDevice
     // After a frame's reply is queued: the hold for interruption tests.
     public void AfterExecute()
     {
-        if (HoldAt > 0 && Sent.Count == HoldAt)
+        if (HoldAt > 0 && Sent.Count == HoldAt) { HoldAt = 0; hold = true; }
+
+        if (hold)
         {
-            HoldAt = 0;
+            hold = false;
             Held.Set();
             Release.WaitOne(20000);
         }
@@ -150,11 +172,13 @@ public class LokSimDevice
         if (p[1] == 0 && p[2] == 0 && p[3] == 0 && p[4] == 0)
         {
             Mode = 0; Tripped = false; AckDetection = false; packetSent = false; moving = false; overloaded = 0; Repeating = null;
+            offAt = Clock;
             return Reply(0x00);
         }
 
         if ((p[1] != 1 && p[1] != 2) || p[2] != 0 || p[4] != 0x19) { Report("an unknown 10: " + Hex(p)); }
         if (Mode != 0) { return Reply(0x04); }
+        if (Clock - offAt < 1000) { Report("the track went on less than 1 s after off"); }
         if (p[3] > (p[1] == 1 ? 112 : 40)) { return Reply(0x03); }
 
         Mode = p[1]; Limit = p[3] * 10;
@@ -240,6 +264,8 @@ public class LokSimDevice
         int kind = (packet[0] >> 2) & 3;
         int cv = (((packet[0] & 3) << 8) | packet[1]) + 1;
         byte data = packet[2];
+
+        if (HoldCv == cv) { HoldCv = 0; hold = true; }
 
         if (!Present) { return false; }
 
@@ -357,8 +383,12 @@ public class LokSimPort
 
 $tools = Join-Path $PSScriptRoot ../tools
 
-# The tools wait for the track; the simulator needs no time.
-function Start-Sleep { param($Seconds, $Milliseconds) }
+# The tools wait for the track; the simulator only counts the time.
+function Start-Sleep {
+    param($Seconds, $Milliseconds)
+
+    [LokSimDevice]::Current.Advance([int] (1000 * $Seconds + $Milliseconds))
+}
 
 $failed = 0
 
@@ -398,6 +428,7 @@ function Test-Case {
     param([string] $Name, [scriptblock] $Test)
 
     $device = [LokSimDevice]::new()
+    [LokSimDevice]::Current = $device
 
     & (Get-Module LokProgrammer) { param($Device) $script:TestDevice = $Device } $device
 
@@ -407,6 +438,10 @@ function Test-Case {
         $problem = & $Test $device
     } catch {
         $problem = "error: $($_.Exception.Message) at $($_.InvocationInfo.PositionMessage -replace '\s+', ' ')"
+    }
+
+    if ($device.PortOpen) {
+        $problem = @($problem) + 'the port was left open'
     }
 
     if ($device.Fault) {
@@ -549,12 +584,32 @@ try {
                 }
 
                 Invoke-LokProgrammer -Session $session -Track Off
+                $Device.Advance(1000)
                 Invoke-LokProgrammer -Session $session -Track Main -Current 500
                 Invoke-LokProgrammer -Session $session -MainPacket $stop
                 Get-Difference $Device.Repeating '03 3F 80 BC' 'repeating'
             } finally {
                 Invoke-LokProgrammer -Session $session -Close
             }
+        }
+    }
+
+    Test-Case 'the simulator rejects a second open and a track back on too soon' {
+        param($Device)
+
+        $session = Invoke-LokProgrammer -Port TEST
+
+        try {
+            $failure = Get-Failure { Invoke-LokProgrammer -Port TEST }
+            Get-Difference "$([bool] $failure) $($Device.Fault)" 'True the port was opened while it was open' 'second open'
+            $Device.Fault = $null
+
+            Invoke-LokProgrammer -Session $session -Track Off
+            $failure = Get-Failure { Invoke-LokProgrammer -Session $session -Track Main -Current 500 }
+            Get-Difference "$([bool] $failure) $($Device.Fault)" 'True the track went on less than 1 s after off' 'on too soon'
+            $Device.Fault = $null
+        } finally {
+            Invoke-LokProgrammer -Session $session -Close
         }
     }
 
