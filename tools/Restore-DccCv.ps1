@@ -6,7 +6,7 @@
     Writes a file as Backup-DccCv.ps1 wrote it to a decoder on the programming track: only the CVs that differ, in ascending order, each checked.
 
     The whole file is checked first. Then CV 7 and CV 8 are read: if they differ from the file's, or the file has no confirmed ones, it stops; -Force restores all the same. CV 29 is read again at the end, and put back if writing CV 1 changed it.
-    Never written: CV 7 and CV 8, and the lock, CV 15 and CV 16, whose differences are reported. Rows unconfirmed in the file are skipped. CV 31 and CV 32 choose the pages; they are set last, to the file's values or as they were.
+    Never written: CV 7 and CV 8, and the lock, CV 15 and CV 16, whose differences are reported. Rows unconfirmed in the file are skipped. CV 31 and CV 32 choose the pages; they are set last, to the file's values or as they were. A page is written only once CV 31 and CV 32 read back as its own.
 
     -WhatIf lists what would be written and writes nothing. It still reads the decoder, so it needs the port; pages are not compared then, since reading one writes CV 31 and CV 32. -Confirm asks before each CV.
 
@@ -211,15 +211,15 @@ try {
             continue
         }
 
-        # The pointers and the page's CVs in one session, in case the decoder does not keep the pointers.
+        # The pointers first, and the page's CVs only if both read back: with a wrong pointer they would land on another page.
         $page = ConvertFrom-DccCvPage $name
-        $written = @(& $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv (@(31, 32) + $rows.CV) -Value (@($page.CV31, $page.CV32) + $rows.Value) -Confirm:$false -WhatIf:$false)
+        $pointers = @(& $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv 31, 32 -Value $page.CV31, $page.CV32 -Confirm:$false -WhatIf:$false)
 
-        if (-not ($written[0].Confirmed -and $written[1].Confirmed)) {
-            Write-Warning "Page $name was not confirmed: the CVs written after CV 31 and CV 32 may be on another page."
+        if (-not ($pointers[0].Confirmed -and $pointers[1].Confirmed)) {
+            throw "CV 31 and CV 32 were not confirmed as $($page.CV31) and $($page.CV32): nothing is written to page $name or after it."
         }
 
-        $written | Select-Object -Skip 2 | Write-DccCvRow -Page $name
+        & $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv $rows.CV -Value $rows.Value -Confirm:$false -WhatIf:$false | Write-DccCvRow -Page $name
     }
 
     $done = $true

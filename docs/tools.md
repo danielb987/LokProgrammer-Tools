@@ -2,7 +2,7 @@
 
 The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccLoco.ps1 -Full`, with any command's name, shows what it takes.
 
-**What has been tried.** Reading and writing CVs have run with real decoders. Everything else has run against a [simulated decoder](../exchanges/README.md), and on the device at most with an empty track: treat its first use on a real decoder as a test.
+**What has been tried.** Reading and writing CVs have run with real decoders, but not with the latest changes to the code under them. Everything else has run against a [simulated decoder](../exchanges/README.md), and on the device at most with an empty track: treat its first use on a real decoder as a test.
 
 ## Reading CVs
 
@@ -110,7 +110,7 @@ A backup is a CSV file with the columns `CV31`, `CV32`, `CV`, `Value` and `Confi
 
 A backup of all 256 CVs takes about 3 minutes, and each page as long again. An existing file is not overwritten without `-Force`. Pages `0/0` and `0/2` are refused: they reach other CVs under other numbers ([RCN-225](https://normen.railcommunity.de/RCN-225.pdf)).
 
-A restore never writes CV 7 and CV 8, nor the decoder's lock, CV 15 and CV 16, whose differences it only reports, and it skips the rows the file could not confirm. CV 31 and CV 32 only choose the pages and are set last, to the file's values or as they were. Writing CV 1 can clear CV 29's bit 5, so CV 29 is read again at the end and put back. The address is restored like any other CV.
+A restore never writes CV 7 and CV 8, nor the decoder's lock, CV 15 and CV 16, whose differences it only reports, and it skips the rows the file could not confirm. CV 31 and CV 32 only choose the pages and are set last, to the file's values or as they were. If they don't read back as a page's, the restore stops before writing that page. Writing CV 1 can clear CV 29's bit 5, so CV 29 is read again at the end and put back. The address is restored like any other CV.
 
 A restore stops before writing anything if CV 7 or CV 8 cannot be read, or differ from the file's, since the decoder may be another one; `-Force` restores despite a difference. `-WhatIf` lists what would be written; it still reads the decoder, and leaves out the pages, since reading one writes CV 31 and CV 32. `-Confirm` asks before each CV.
 
@@ -178,7 +178,7 @@ It compares locomotives; it does not measure them exactly.
 | "Nothing on COM7 answered 02 00 in 10 tries…" | The port is not the LokProgrammer's, or the device is off | Check its power and the port number |
 | `Confirmed` is `False`, or values like 255 and 0 that do not fit the decoder | The decoder does not answer reliably | Clean the wheels and the track contacts, try again; some decoders (a Fleischmann one did) cannot be read this way at all |
 | `Acknowledged` is `False` after a write, `Confirmed` is `True` | Normal | Nothing |
-| "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short, then `Set-DccTrack.ps1 Main` again, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
+| "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short. Then run a CV command again, or, for driving, `Set-DccTrack.ps1 Main`, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
 | "The track is off." | A driving or switching command found the track off; it never switches it on | `.\tools\Set-DccTrack.ps1 Main` |
 | An error with "answered" and a row of bytes, such as "34 answered 7F-7F-02-…" | The device refused a command, or its reply was not the one expected; the sixth byte says why ([replies](protocol.md#62-replies)) | Run it again. If it comes back, unplug the device's power and plug it in again |
 | The same, ending in "with no acknowledgement byte" | The reply was too short to say whether the decoder acknowledged | The same. No device has been seen doing this, so a report is welcome |

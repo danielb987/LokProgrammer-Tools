@@ -528,9 +528,14 @@ public class LokTestUI : PSHostUserInterface
     public List<string> Questions = new List<string>();
     public List<string> Lines = new List<string>();
 
+    // At a question, this CV stops taking writes: -Confirm's questions come between reading a page and writing it.
+    public HashSet<int> ReadOnly;
+    public int LockCv;
+
     public override int PromptForChoice(string caption, string message, Collection<ChoiceDescription> choices, int defaultChoice)
     {
         Questions.Add(message);
+        if (ReadOnly != null) { ReadOnly.Add(LockCv); }
         return Choice;
     }
 
@@ -588,10 +593,15 @@ function New-ToolRun {
 
 # Runs a tool whose questions are all answered with one choice: what it returned, asked, printed and warned of, and its error.
 function Invoke-Answered {
-    param($Device, [string] $Tool, [hashtable] $Arguments, [int] $Choice = 0)
+    param($Device, [string] $Tool, [hashtable] $Arguments, [int] $Choice = 0, [int] $LockAtQuestion = 0)
 
     $testHost = [LokTestHost]::new()
     $testHost.Answers.Choice = $Choice
+
+    if ($LockAtQuestion) {
+        $testHost.Answers.ReadOnly = $Device.ReadOnly
+        $testHost.Answers.LockCv = $LockAtQuestion
+    }
     $ps = New-ToolRun $Device $Tool $Arguments $testHost
     $failure = $null
     $output = @()
@@ -1044,6 +1054,20 @@ try {
         # Only CV 31 and 32 were written, and nothing on a page.
         $other = @($Device.Writes | Select-Object -Skip $writes | Where-Object { $_ -notmatch '^3[12]=' })
         Get-Difference "$($other.Count) $($Device.Pages['16/0'][300])" '0 47' "writes '$($Device.Writes)', and CV 300 of page 16/0"
+    }
+
+    Test-Case 'Restore-DccCv.ps1 writes nothing to a page whose pointers do not take' {
+        param($Device)
+
+        $file = Join-Path $temp 'stuck-pointer.csv'
+        $null = & $tools/Backup-DccCv.ps1 -Port TEST -Path $file -Cv (1..32) -Page 16/0, 16/1
+        $Device.Pages['16/0'][300] = 9
+
+        # After the reading the pointers stand at page 16/1, and CV 32 stays there.
+        $run = Invoke-Answered $Device 'Restore-DccCv.ps1' @{ Port = 'TEST'; Path = $file; Confirm = $true } -LockAtQuestion 32
+        Get-Difference ($run.Failure -like '*page 16/0*') $true "failure '$($run.Failure)'"
+        Get-Difference "$($Device.Pages['16/0'][300]) $($Device.Pages['16/1'][300])" '9 50' 'CV 300 of pages 16/0 and 16/1'
+        Get-Difference ($run.Warnings -match 'may not be 16 and 0') $true "warnings '$($run.Warnings)'"
     }
 
     Test-Case 'Restore-DccCv.ps1 -Confirm asks once for each write, and never for a page' {

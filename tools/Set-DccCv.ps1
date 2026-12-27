@@ -11,6 +11,12 @@
 
     CV 7 and CV 8 hold the decoder's version and maker and cannot be changed; a write to them is a command, and a write to CV 8 resets the decoder. RCN-216 gives them a 1 s window, and nothing reads back, so they are not verified.
 
+.PARAMETER Cv
+    The CVs to write, each 1 to 1024.
+
+.PARAMETER Value
+    The values, each 0 to 255: one for each CV of -Cv, in the same order.
+
 .EXAMPLE
     ./Set-DccCv.ps1 -Port COM7 -Cv 29 -Value 6
 

@@ -127,7 +127,7 @@ CV 257 to 512 are a window onto the page that CV 31 and CV 32 choose ([RCN-225](
 
 1. Read CV 31 and CV 32, to put them back later.
 2. Write the page's values to CV 31 and CV 32 ([section 3](#3-writing-a-cv)).
-3. In one session, read CV 31, CV 32 and the page's CVs, and go on only if CV 31 and CV 32 read as written. A write goes the same way, the pointers first.
+3. To read, read CV 31, CV 32 and the page's CVs in one session, and keep the values only if CV 31 and CV 32 read as written. To write, write the page's CVs only if the writes of CV 31 and CV 32 were both confirmed.
 4. Write the old values back.
 
 Page `0/0` is CV 1 to 256 again and page `0/2` is CV 513 to 768, so a write there would reach other CVs under other numbers: the tools refuse both.
