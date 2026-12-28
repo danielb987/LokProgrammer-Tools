@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Lukas Brinias
+# SPDX-License-Identifier: MIT
 # Packets: protocol.md, sections 5, 6.4 and 6.5.
 source written
 

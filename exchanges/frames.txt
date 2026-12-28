@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Lukas Brinias
+# SPDX-License-Identifier: MIT
 # Framing: protocol.md, section 5.
 source written
 

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Lukas Brinias
+# SPDX-License-Identifier: MIT
 # Main-track packets with Invoke-LokProgrammer -MainPacket: protocol.md, sections 5, 6.2 and 6.5.
 source written
 

@@ -43,6 +43,8 @@ From the project folder, with no _LokProgrammer_ connected:
 
 It also checks that `Set-DccDecoder.ps1 -WhatIf` opens no port, that an error at the prompt ends a routine, and that the tools call no routine but `Invoke-LokProgrammer`. What it cannot show is how a real device behaves.
 
+The [C library](../libraries/c/README.md) replays the same files, but for the `set-` ones. The `.txt` files are MIT-licensed, as each says, so that an implementation under another license can carry them.
+
 ## The simulated decoder
 
 A CV read is hundreds of bytes, too long to write out in a file. [`Test-Tools.ps1`](Test-Tools.ps1) therefore runs the tools against a stand-in for the port that behaves as [`protocol.md`](../docs/protocol.md) says. It keeps the track's state, the decoder's CVs with their pages and lock, and every main-track packet with its repeat count, and it fails on anything it does not know. No _LokProgrammer_ is needed: the stand-in takes the port's place, and the script opens no real one.

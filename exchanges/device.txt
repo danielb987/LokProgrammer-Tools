@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Lukas Brinias
+# SPDX-License-Identifier: MIT
 # Queries, track and acknowledgement detection: protocol.md, sections 6.3.2 to 6.3.4. The answers are those of section 6.3.2.
 source written
 
