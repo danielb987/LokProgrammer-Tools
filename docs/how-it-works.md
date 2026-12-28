@@ -48,7 +48,7 @@ New to PowerShell? It writes its operators as words: `-eq` is `==`, `-ne` is `!=
 
 ## C library
 
-[`libraries/c/`](../libraries/c/README.md) ports the routines to C99, for programs in other languages, and replays the same exchanges. It opens no port and waits for nothing: the program runs a loop that writes what the library hands it and hands back what arrives. Unlike the scripts, it holds the CV sequences of [`procedures.md`](procedures.md) itself; it refuses a packet with a repeat count of 0 or with more than 16 bytes; and its wait for a reply grows with the repeat counts queued ahead of it ([`protocol.md`, section 5](protocol.md#5-data-link)), where the scripts wait 3 s.
+[`libraries/c/`](../libraries/c/README.md) implements the same protocol in C99, for programs in other languages, and its tests replay the same exchanges. It opens no port and waits for nothing: the program runs a loop that writes what the library hands it and hands back what arrives. Unlike the scripts, it holds the CV sequences of [`procedures.md`](procedures.md) itself; it refuses a packet with a repeat count of 0 or with more than 16 bytes; and its wait for a reply grows with the repeat counts queued ahead of it ([`protocol.md`, section 5](protocol.md#5-data-link)), where the scripts wait 3 s.
 
 ## Tools
 

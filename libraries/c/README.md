@@ -1,8 +1,8 @@
 # LokProgrammer C Library
 
-The _LokProgrammer's_ [serial protocol](../../docs/protocol.md) as a C99 library, with a small program that uses it, `lok-check`. It ports the [_PowerShell_ scripts](../../docs/how-it-works.md) and reads and writes CVs as the [tools](../../docs/tools.md) do. The library never opens a port and never waits, has no clock and allocates nothing: the program does the I/O and hands the bytes to and fro.
+**This is a draft.** It passes its tests on _Windows_ and _Linux_ but has not yet run against a _LokProgrammer_, and the interface may still change.
 
-It builds and passes its tests on _Windows_ and _Linux_, and has not yet run against a _LokProgrammer_ on either.
+The _LokProgrammer's_ [serial protocol](../../docs/protocol.md) as a C99 library, with a small program that uses it, `lok-check`. It speaks the same protocol as the [_PowerShell_ scripts](../../docs/how-it-works.md) and is tested against the same [exchanges](../../exchanges/README.md), but its design is its own. The library never opens a port and never waits, has no clock and allocates nothing: the program does the I/O and hands the bytes to and fro.
 
 ## Using the library
 
