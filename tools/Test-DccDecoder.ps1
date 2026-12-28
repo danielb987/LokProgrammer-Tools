@@ -61,21 +61,10 @@ if ($Current % 10 -ne 0) {
     throw "The current goes in steps of 10 mA; not $Current."
 }
 
-# The steps once the track is on: what is printed, and what Set-DccDecoder.ps1 is given.
-$steps = @(
-    foreach ($number in $Function) {
-        @{ Text = "F$number on."; Loco = @{ Speed = 0; Function = $number } }
-        @{ Text = "F$number off."; Loco = @{ Speed = 0; Function = @() } }
-    }
-
-    foreach ($direction in 'Forward', 'Reverse') {
-        @{ Text = "$direction, speed step $Speed."; Loco = @{ Speed = $Speed; Direction = $direction } }
-        @{ Text = 'Stop.'; Loco = @{ Speed = 0; Direction = $direction } }
-    }
-)
+# The two functions below drive with the script's own -Port, -MultiFunction, -Speed and -Seconds.
 
 # Whether the locomotive drives on a limit: $false if the device switched the track off on an overcurrent.
-function Test-Limit {
+function Test-DccCurrent {
     param([int] $Limit, [string] $Direction)
 
     Write-Information "Trying $Limit mA, $($Direction.ToLower())." -InformationAction Continue
@@ -109,6 +98,43 @@ function Test-Limit {
     return $true
 }
 
+# The lowest limit the locomotive drives on, in mA: a binary search in steps of 10 below one it is known to drive on.
+function Measure-DccCurrent {
+    param([int] $Limit)
+
+    # The highest limit known to trip, and the lowest known to drive: 0 mA trips at the first packet.
+    $trips = 0
+    $drives = $Limit
+    $direction = 'Forward'
+
+    while ($drives - $trips -gt 10) {
+        $middle = $trips + 10 * [int] [Math]::Floor(($drives - $trips) / 20)
+
+        if (Test-DccCurrent $middle $direction) {
+            $drives = $middle
+        } else {
+            $trips = $middle
+        }
+
+        $direction = if ($direction -eq 'Forward') { 'Reverse' } else { 'Forward' }
+    }
+
+    return $drives
+}
+
+# The steps once the track is on: what is printed, and what Set-DccDecoder.ps1 is given.
+$steps = @(
+    foreach ($number in $Function) {
+        @{ Text = "F$number on."; Loco = @{ Speed = 0; Function = $number } }
+        @{ Text = "F$number off."; Loco = @{ Speed = 0; Function = @() } }
+    }
+
+    foreach ($direction in 'Forward', 'Reverse') {
+        @{ Text = "$direction, speed step $Speed."; Loco = @{ Speed = $Speed; Direction = $direction } }
+        @{ Text = 'Stop.'; Loco = @{ Speed = 0; Direction = $direction } }
+    }
+)
+
 try {
     Write-Information "Track on, limit $Current mA." -InformationAction Continue
     & $PSScriptRoot/Set-DccTrack.ps1 Main -Port $Port -Current $Current
@@ -122,24 +148,8 @@ try {
     }
 
     if ($MeasureCurrent) {
-        # The highest limit known to trip, and the lowest known to drive: 0 mA trips at the first packet, and the test ran on -Current.
-        $trips = 0
-        $drives = $Current
-        $direction = 'Forward'
-
-        while ($drives - $trips -gt 10) {
-            $limit = $trips + 10 * [int] [Math]::Floor(($drives - $trips) / 20)
-
-            if (Test-Limit $limit $direction) {
-                $drives = $limit
-            } else {
-                $trips = $limit
-            }
-
-            $direction = if ($direction -eq 'Forward') { 'Reverse' } else { 'Forward' }
-        }
-
-        [pscustomobject] @{ MultiFunction = $MultiFunction; Speed = $Speed; Current = $drives }
+        # The test above ran on -Current, so the search starts below it.
+        [pscustomobject] @{ MultiFunction = $MultiFunction; Speed = $Speed; Current = Measure-DccCurrent $Current }
     }
 } finally {
     # Off first, then said: the track must not stay on, however the test ends.
