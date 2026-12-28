@@ -3,7 +3,7 @@
     Runs a locomotive through its paces on the main track: functions, forward, reverse.
 
 .DESCRIPTION
-    A showcase of Set-LokTrack.ps1 and Set-DccLoco.ps1. It switches the track on, each function of -Function on and off, drives forward, stops, drives reverse, stops, and switches the track off. Each step lasts -Seconds and is printed as it starts.
+    A showcase of Set-DccTrack.ps1 and Set-DccDecoder.ps1. It switches the track on, each function of -Function on and off, drives forward, stops, drives reverse, stops, and switches the track off. Each step lasts -Seconds and is printed as it starts.
     The track is off again however the test ends, also after Ctrl+C.
 
     -MeasureCurrent then searches for the lowest current limit on which the locomotive starts and runs, in steps of 10 mA, about a minute more. A binary search below -Current: for each limit, the track goes off for 2 s and on again, the locomotive drives for -Seconds, and its speed packet goes out again every 0,5 s. If the device switches the track off on an overcurrent at any time, the limit is too low. The direction changes with each try, but a try that trips does not move it, so the locomotive can creep along.
@@ -13,8 +13,8 @@
     Watch the locomotive, on rollers or a short track with the plug within reach: the command says what it sends, not what happens.
     Close the LokProgrammer software first: only one program can hold the port.
 
-.PARAMETER Address
-    The locomotive's address, 1 to 10239.
+.PARAMETER MultiFunction
+    The address of the locomotive's multi-function decoder, 1 to 10239.
 
 .PARAMETER Function
     The functions to try, 0 to 28, one at a time; F0, usually the headlights, by default. -Function @() tries none.
@@ -32,21 +32,21 @@
     Searches for the lowest current limit after the test.
 
 .OUTPUTS
-    Nothing, or with -MeasureCurrent one object: Address, Speed and Current, the lowest limit in mA that did not trip.
+    Nothing, or with -MeasureCurrent one object: MultiFunction, Speed and Current, the lowest limit in mA that did not trip.
 
 .EXAMPLE
-    ./Test-DccLoco.ps1 -Address 3
+    ./Test-DccDecoder.ps1 -MultiFunction 3
 
 .EXAMPLE
-    ./Test-DccLoco.ps1 -Address 1013 -Function 0, 1, 2 -Speed 30
+    ./Test-DccDecoder.ps1 -MultiFunction 1013 -Function 0, 1, 2 -Speed 30
 
 .EXAMPLE
-    ./Test-DccLoco.ps1 -Address 3 -MeasureCurrent
+    ./Test-DccDecoder.ps1 -MultiFunction 3 -MeasureCurrent
 #>
 [CmdletBinding()]
 param(
     [string] $Port = 'COM7',
-    [Parameter(Mandatory)] [ValidateRange(1, 10239)] [int] $Address,
+    [Parameter(Mandatory)] [ValidateRange(1, 10239)] [int] $MultiFunction,
     [ValidateRange(0, 28)] [int[]] $Function = 0,
     [ValidateRange(1, 126)] [int] $Speed = 40,
     [ValidateRange(1, 60)] [int] $Seconds = 3,
@@ -56,12 +56,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Checked here as well as in Set-LokTrack.ps1, so that a bad -Current opens no port: the limit goes in steps of 10 mA.
+# Checked here as well as in Set-DccTrack.ps1, so that a bad -Current opens no port: the limit goes in steps of 10 mA.
 if ($Current % 10 -ne 0) {
     throw "The current goes in steps of 10 mA; not $Current."
 }
 
-# The steps once the track is on: what is printed, and what Set-DccLoco.ps1 is given.
+# The steps once the track is on: what is printed, and what Set-DccDecoder.ps1 is given.
 $steps = @(
     foreach ($number in $Function) {
         @{ Text = "F$number on."; Loco = @{ Speed = 0; Function = $number } }
@@ -79,12 +79,12 @@ function Test-Limit {
     param([int] $Limit, [string] $Direction)
 
     Write-Information "Trying $Limit mA, $($Direction.ToLower())." -InformationAction Continue
-    & $PSScriptRoot/Set-LokTrack.ps1 Off -Port $Port
+    & $PSScriptRoot/Set-DccTrack.ps1 Off -Port $Port
     Start-Sleep -Seconds 2
 
     try {
         # The first packets may trip already.
-        & $PSScriptRoot/Set-LokTrack.ps1 Main -Port $Port -Current $Limit
+        & $PSScriptRoot/Set-DccTrack.ps1 Main -Port $Port -Current $Limit
 
         # The speed packet goes out at once and then every 0,5 s, and each reply tells of a trip. The last one goes out right
         # before the track goes off, so a late trip is seen. A command takes about 0,3 s to open the port, so 0,2 s more make 0,5 s.
@@ -93,7 +93,7 @@ function Test-Limit {
                 Start-Sleep -Milliseconds 200
             }
 
-            & $PSScriptRoot/Set-DccLoco.ps1 -Port $Port -Address $Address -Speed $Speed -Direction $Direction
+            & $PSScriptRoot/Set-DccDecoder.ps1 -Port $Port -MultiFunction $MultiFunction -Speed $Speed -Direction $Direction
         }
     } catch {
         # Only an overcurrent is a result; any other error ends the search.
@@ -111,13 +111,13 @@ function Test-Limit {
 
 try {
     Write-Information "Track on, limit $Current mA." -InformationAction Continue
-    & $PSScriptRoot/Set-LokTrack.ps1 Main -Port $Port -Current $Current
+    & $PSScriptRoot/Set-DccTrack.ps1 Main -Port $Port -Current $Current
     Start-Sleep -Seconds $Seconds
 
     foreach ($step in $steps) {
         Write-Information $step.Text -InformationAction Continue
         $loco = $step.Loco
-        & $PSScriptRoot/Set-DccLoco.ps1 -Port $Port -Address $Address @loco
+        & $PSScriptRoot/Set-DccDecoder.ps1 -Port $Port -MultiFunction $MultiFunction @loco
         Start-Sleep -Seconds $Seconds
     }
 
@@ -139,12 +139,12 @@ try {
             $direction = if ($direction -eq 'Forward') { 'Reverse' } else { 'Forward' }
         }
 
-        [pscustomobject] @{ Address = $Address; Speed = $Speed; Current = $drives }
+        [pscustomobject] @{ MultiFunction = $MultiFunction; Speed = $Speed; Current = $drives }
     }
 } finally {
     # Off first, then said: the track must not stay on, however the test ends.
     try {
-        & $PSScriptRoot/Set-LokTrack.ps1 Off -Port $Port
+        & $PSScriptRoot/Set-DccTrack.ps1 Off -Port $Port
         Write-Information 'Track off.' -InformationAction Continue
     } catch {
         Write-Warning "The track may still be on: $_"

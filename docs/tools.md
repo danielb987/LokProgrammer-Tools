@@ -1,8 +1,8 @@
 # Using the tools
 
-The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccLoco.ps1 -Full`, with any command's name, shows what it takes.
+The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccDecoder.ps1 -Full`, with any command's name, shows what it takes.
 
-**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, the commands for CVs and addresses became one pair, and the current search moved into `Test-DccLoco.ps1`. In this form, both have only run against the [simulated decoder](../exchanges/README.md), and so has writing a whole saved file back, so treat these on a decoder you care about as a test.
+**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, they were merged into the 4 commands below. In this form they have only run against the [simulated decoder](../exchanges/README.md), and so has writing a whole saved file back, so treat them on a decoder you care about as a test.
 
 ## Reading CVs
 
@@ -76,20 +76,27 @@ Without `-Cv`, `Get-DccDecoder.ps1` reads CV 1, 7, 8, 17, 18, 19, 20 and 29, and
 | `LongAddress` | `True` for a long address |
 | `ConsistAddress` | From CV 19 and 20; empty without a consist |
 | `Accessory` | `True` for an accessory decoder (CV 29 bit 7), which has no locomotive address |
-| `Configuration` | CV 29 as a whole |
 
 A field whose CVs are not confirmed stays empty, and so does the address if the CVs hold no valid one. If no CV is confirmed, a warning asks whether a decoder is on the track.
 
 ## Changing the address
 
+A multi-function decoder keeps a short address, 1 to 127, in CV 1, and a long one, 128 to 10239, in CV 17 and 18. Bit 5 of CV 29 (value 32) chooses the long one, and the other bits of CV 29 have to stay as they are:
+
 ```powershell
-.\tools\Set-DccDecoder.ps1 -Address 1013
-.\tools\Set-DccDecoder.ps1 -Address 3 -WhatIf
+# Read CV 29 first; go on only if Confirmed is True
+$row = .\tools\Get-DccDecoder.ps1 -Cv 29
+$row
+
+# A long address
+$address = 1013
+.\tools\Set-DccDecoder.ps1 -Cv 17, 18, 29 -Value (192 + ($address -shr 8)), ($address -band 255), ($row.Value -bor 32)
+
+# Or a short one
+.\tools\Set-DccDecoder.ps1 -Cv 1, 29 -Value 3, ($row.Value -band 223)
 ```
 
-Addresses 1 to 127 go into CV 1 as the short address, 128 to 10239 into CV 17 and 18 as the long one. CV 29 bit 5 is set to match, its other bits stay, and it is written last, only once the address is confirmed. It returns the [same rows](#writing-cvs) as writing CVs, and stops at the first one that is not confirmed. `-WhatIf` and `-Confirm` ask once, for the address as a whole, before the port opens.
-
-An accessory decoder is left alone. A consist address (CV 19 and 20) stays as it is, and a warning says so: while it is set, the locomotive takes driving commands there, not at its own address.
+CV 29 goes last, since writing CV 1 can clear its bit 5. `Get-DccDecoder.ps1` then shows the address in use. If it shows a `ConsistAddress` too, the locomotive takes driving commands there, until CV 19 and CV 20 are 0.
 
 ## Saving, comparing and restoring CVs
 
@@ -113,41 +120,43 @@ CV 257 to 512 change meaning with the page that CV 31 and CV 32 select, so they 
 
 ## Driving and switching
 
-**To stop everything:** `.\tools\Set-LokTrack.ps1 Off`. The device repeats the last packet until it is told otherwise, so a locomotive keeps running after the command that started it ends, and also if _PowerShell_ or the PC crashes. While a command runs, it holds the port, so stop [the showcase](#the-showcase) with Ctrl+C in its window; that switches the track off too. Opening the port can take more than 5 s if the device leaves the first query unanswered, so keep the plug within reach.
+**To stop everything:** `.\tools\Set-DccTrack.ps1 Off`. The device repeats the last packet until it is told otherwise, so a locomotive keeps running after the command that started it ends, and also if _PowerShell_ or the PC crashes. While a command runs, it holds the port, so stop [the showcase](#the-showcase) with Ctrl+C in its window; that switches the track off too. Opening the port can take more than 5 s if the device leaves the first query unanswered, so keep the plug within reach.
 
 The device has a single track output, and it is the main track while the main track is on, so several locomotives and switch decoders can sit on it. Reading and writing CVs is different: a CV write carries no address and reaches every decoder on the output. Before the next CV command, leave only the decoder it is meant for connected.
 
 ```powershell
-.\tools\Set-LokTrack.ps1 Main
-.\tools\Set-DccLoco.ps1 -Address 3 -Speed 30 -Function 0
-.\tools\Set-DccLoco.ps1 -Address 3 -Speed 0
-.\tools\Set-DccSwitch.ps1 -Address 1 -Position Diverging
-.\tools\Set-LokTrack.ps1 Off
+.\tools\Set-DccTrack.ps1 Main
+.\tools\Set-DccDecoder.ps1 -MultiFunction 3 -Speed 30 -Function 0
+.\tools\Set-DccDecoder.ps1 -MultiFunction 3 -Speed 0
+.\tools\Set-DccDecoder.ps1 -Accessory 1 -Position Diverging
+.\tools\Set-DccTrack.ps1 Off
 ```
+
+DCC knows two kinds of decoder: **multi-function decoders**, in locomotives and other vehicles, and **accessory decoders**, for switches and the like. Each kind has its own addresses and packets (the NMRA standard S-9.2.1, section 2.1), so `-MultiFunction 1` and `-Accessory 1` are different decoders. `-WhatIf` says what would be sent, and sends nothing.
 
 ### The track
 
-`Set-LokTrack.ps1 Main` switches the track off, waits 1 s, switches it on and sends idle packets, since the rails carry nothing before the first packet. `-Current` sets the limit, 500 mA unless given, up to 1120 mA in steps of 10; above it, the device switches the track off. `Main` on a running track interrupts it for that second.
+`Set-DccTrack.ps1 Main` switches the track off, waits 1 s, switches it on and sends idle packets, since the rails carry nothing before the first packet. `-Current` sets the limit, 500 mA unless given, up to 1120 mA in steps of 10; above it, the device switches the track off. `Main` on a running track interrupts it for that second.
 
-### Locomotives
+### Multi-function decoders
 
-`Set-DccLoco.ps1 -Address 3 -Speed 30` sends the speed (0 to 126, 0 stops) and the direction, `Forward` unless `-Direction Reverse` is given. Addresses 1 to 127 go out as short ones, 128 to 10239 as long ones. `-Function 0, 4` switches F0 and F4 on and all others off, `-Function @()` all off; without `-Function`, the functions stay as they are. A stopped decoder reads the direction too, as for the headlights.
+`Set-DccDecoder.ps1 -MultiFunction 3 -Speed 30` sends the speed (0 to 126, 0 stops) and the direction, `Forward` unless `-Direction Reverse` is given. Addresses 1 to 127 go out as short ones, 128 to 10239 as long ones. `-Function 0, 4` switches F0 and F4 on and all others off, `-Function @()` all off; without `-Function`, the functions stay as they are, and without `-Speed`, the speed does. A stopped decoder reads the direction too, as for the headlights.
 
 Only the last packet repeats. A command to another locomotive or to a switch ends the repeat for this one: it keeps its last speed, unless its decoder has a packet time-out set (CV 11). A locomotive in a consist takes speed and direction at its consist address.
 
-### Switches
+### Accessory decoders
 
-`Set-DccSwitch.ps1 -Address 1 -Position Diverging` gives the switch decoder "activate" for about 200 ms, then "deactivate". If the command fails or is interrupted, "deactivate" goes out again; if that fails too, a warning says that the switch may still be powered, and `Set-LokTrack.ps1 Off` ends that.
+`Set-DccDecoder.ps1 -Accessory 1 -Position Diverging` gives the switch decoder "activate" for about 200 ms, then "deactivate". If the command fails or is interrupted, "deactivate" goes out again; if that fails too, a warning says that the switch may still be powered, and `Set-DccTrack.ps1 Off` ends that.
 
 Addresses count linearly, as in [RCN-213](https://normen.railcommunity.de/RCN-213.pdf): address 1 is DCC accessory address 4. A switch decoder set up with a command station that counts from DCC address 0 answers here 4 lower: its 5 is 1 here, and its 1 to 4 are 2045 to 2048. Section 2.1 of the standard also describes an older numbering that departs from this one in blocks of 4 above address 252.
 
 ## The showcase
 
-`Test-DccLoco.ps1` is built from `Set-LokTrack.ps1` and `Set-DccLoco.ps1`, to show what these compose into. Watch the locomotive, on rollers or a track with room both ways, with the plug within reach: a command says what it sends, not what happens.
+`Test-DccDecoder.ps1` is built from `Set-DccTrack.ps1` and `Set-DccDecoder.ps1`, to show what these compose into. Watch the locomotive, on rollers or a track with room both ways, with the plug within reach: a command says what it sends, not what happens.
 
 ```powershell
-.\tools\Test-DccLoco.ps1 -Address 3
-.\tools\Test-DccLoco.ps1 -Address 3 -MeasureCurrent
+.\tools\Test-DccDecoder.ps1 -MultiFunction 3
+.\tools\Test-DccDecoder.ps1 -MultiFunction 3 -MeasureCurrent
 ```
 
 It switches the track on, switches each function of `-Function` (F0 unless given) on and off, drives forward, stops, drives reverse, stops and switches the track off. Each step lasts 3 s (`-Seconds`) and is printed as it starts. `-Speed` sets the speed step, 40 unless given, and `-Current` the limit.
@@ -174,8 +183,8 @@ It compares locomotives; it does not measure them exactly.
 | "Nothing on COM7 answered 02 00 in 10 tries…" | The port is not the LokProgrammer's, or the device is off | Check its power and the port number |
 | `Confirmed` is `False`, or values like 255 and 0 that do not fit the decoder | The decoder does not answer reliably | Clean the wheels and the track contacts, try again; some decoders (a Fleischmann one did) cannot be read this way at all |
 | `Acknowledged` is `False` after a write, `Confirmed` is `True` | Normal | Nothing |
-| "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short. Then run a CV command again, or, for driving, `Set-LokTrack.ps1 Main`, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
-| "The track is off." | A driving or switching command found the track off; it never switches it on | `.\tools\Set-LokTrack.ps1 Main` |
+| "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short. Then run a CV command again, or, for driving, `Set-DccTrack.ps1 Main`, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
+| "The track is off." | A driving or switching command found the track off; it never switches it on | `.\tools\Set-DccTrack.ps1 Main` |
 | An error with "answered" and a row of bytes, such as "34 answered 7F-7F-02-…" | The device refused a command, or its reply was not the one expected; the sixth byte says why ([replies](protocol.md#62-replies)) | Run it again. If it comes back, unplug the device's power and plug it in again |
 | The same, ending in "with no acknowledgement byte" | The reply was too short to say whether the decoder acknowledged | The same. No device has been seen doing this, so a report is welcome |
-| "The track may still be on" | The run ended and the track could not be switched off | `.\tools\Set-LokTrack.ps1 Off`; if that fails too, unplug the device's power |
+| "The track may still be on" | The run ended and the track could not be switched off | `.\tools\Set-DccTrack.ps1 Off`; if that fails too, unplug the device's power |

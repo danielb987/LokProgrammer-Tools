@@ -831,24 +831,24 @@ try {
         }
     }
 
-    Test-Case 'the commands drive and switch, and the track stays on until Set-LokTrack.ps1 Off' {
+    Test-Case 'the commands drive and switch, and the track stays on until Set-DccTrack.ps1 Off' {
         param($Device)
 
-        & $tools/Set-LokTrack.ps1 Main -Port TEST
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
         Get-Difference "$($Device.Mode) $($Device.Limit) $($Device.Repeating)" '1 500 FF 00 FF' 'after Main'
-        & $tools/Set-DccLoco.ps1 -Port TEST -Address 3 -Speed 10 -Function 0
+        & $tools/Set-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Speed 10 -Function 0
         Get-Difference "$($Device.Mode) $($Device.Repeating)" '1 03 3F 8B B7' 'after the locomotive'
-        & $tools/Set-DccSwitch.ps1 -Port TEST -Address 5 -Position Diverging
+        & $tools/Set-DccDecoder.ps1 -Port TEST -Accessory 5 -Position Diverging
         Get-Difference "$($Device.Mode) $($Device.Repeating)" '1 82 F0 72' 'after the switch'
-        & $tools/Set-LokTrack.ps1 Off -Port TEST
+        & $tools/Set-DccTrack.ps1 Off -Port TEST
         Get-Difference $Device.Mode 0 'after Off'
     }
 
-    Test-Case 'with the track off, Set-DccLoco.ps1 and Set-DccSwitch.ps1 fail, leave it off and warn of nothing' {
+    Test-Case 'with the track off, both kinds of Set-DccDecoder.ps1 fail, leave it off and warn of nothing' {
         param($Device)
 
-        try { & $tools/Set-DccLoco.ps1 -Port TEST -Address 3 -Speed 20 -WarningVariable fromLoco } catch { $loco = $_.Exception.Message }
-        try { & $tools/Set-DccSwitch.ps1 -Port TEST -Address 1 -Position Straight -WarningVariable fromSwitch } catch { $switched = $_.Exception.Message }
+        try { & $tools/Set-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Speed 20 -WarningVariable fromLoco } catch { $loco = $_.Exception.Message }
+        try { & $tools/Set-DccDecoder.ps1 -Port TEST -Accessory 1 -Position Straight -WarningVariable fromSwitch } catch { $switched = $_.Exception.Message }
 
         Get-Difference "$($loco -like 'The track is off.*') $($switched -like 'The track is off.*')" 'True True' 'errors'
         Get-Difference "$($Device.Mode) $($Device.Sent.Count)$fromLoco$fromSwitch" '0 0' 'track, packets and warnings'
@@ -857,71 +857,71 @@ try {
     foreach ($present in $true, $false) {
         $loaded = if ($present) { 'with a decoder' } else { 'on an empty track' }
 
-        Test-Case "Set-LokTrack.ps1 Main switches off again after an overcurrent, $loaded" {
+        Test-Case "Set-DccTrack.ps1 Main switches off again after an overcurrent, $loaded" {
             param($Device)
 
             $Device.Present = $present
-            try { & $tools/Set-LokTrack.ps1 Main -Port TEST -Current 0 } catch { $message = $_.Exception.Message }
+            try { & $tools/Set-DccTrack.ps1 Main -Port TEST -Current 0 } catch { $message = $_.Exception.Message }
 
             Get-Difference ($message -like '*overcurrent*') $true "the error '$message'"
             Get-Difference $Device.Mode 0 'track after'
         }
 
-        Test-Case "an overcurrent during Set-DccSwitch.ps1 ends without a warning, $loaded" {
+        Test-Case "an overcurrent during Set-DccDecoder.ps1 -Accessory ends without a warning, $loaded" {
             param($Device)
 
             $Device.Present = $present
-            & $tools/Set-LokTrack.ps1 Main -Port TEST
+            & $tools/Set-DccTrack.ps1 Main -Port TEST
             $Device.IdleLoad = 600
-            try { & $tools/Set-DccSwitch.ps1 -Port TEST -Address 1 -Position Straight -WarningVariable fromSwitch } catch { $message = $_.Exception.Message }
+            try { & $tools/Set-DccDecoder.ps1 -Port TEST -Accessory 1 -Position Straight -WarningVariable fromSwitch } catch { $message = $_.Exception.Message }
 
             Get-Difference ($message -like '*overcurrent*') $true "the error '$message'"
             Get-Difference "$($Device.Tripped)$fromSwitch" 'True' 'tripped, and warnings'
         }
     }
 
-    Test-Case 'Set-DccSwitch.ps1 sends "deactivate" at once when it is interrupted' {
+    Test-Case 'Set-DccDecoder.ps1 -Accessory sends "deactivate" at once when it is interrupted' {
         param($Device)
 
-        & $tools/Set-LokTrack.ps1 Main -Port TEST
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
 
         # The next main-track frame is "activate".
         $Device.HoldAt = $Device.Sent.Count + 1
-        Invoke-Interrupted $Device 'Set-DccSwitch.ps1' @{ Port = 'TEST'; Address = 1; Position = 'Straight' }
+        Invoke-Interrupted $Device 'Set-DccDecoder.ps1' @{ Port = 'TEST'; Accessory = 1; Position = 'Straight' }
 
         # Once at once, and once more because the reply it read was the interrupted call's.
         Get-Difference ($Device.Sent -join ', ') '20 FF 00 FF, 28 81 F9 78, 4 81 F1 70, 4 81 F1 70' 'packets'
         Get-Difference $Device.Repeating '81 F1 70' 'left on the track'
     }
 
-    Test-Case 'Set-LokTrack.ps1 Main switches off again when it is interrupted' {
+    Test-Case 'Set-DccTrack.ps1 Main switches off again when it is interrupted' {
         param($Device)
 
         $Device.HoldAt = 1
-        Invoke-Interrupted $Device 'Set-LokTrack.ps1' @{ Port = 'TEST'; Track = 'Main' }
+        Invoke-Interrupted $Device 'Set-DccTrack.ps1' @{ Port = 'TEST'; Track = 'Main' }
 
         Get-Difference "$($Device.Mode) $($Device.Sent -join ', ')" '0 20 FF 00 FF' 'track and packets'
     }
 
-    Test-Case 'Set-DccSwitch.ps1 warns when "deactivate" cannot go out, and keeps the first error' {
+    Test-Case 'Set-DccDecoder.ps1 -Accessory warns when "deactivate" cannot go out, and keeps the first error' {
         param($Device)
 
-        & $tools/Set-LokTrack.ps1 Main -Port TEST
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
 
         # The query and "activate" get through, nothing after them.
         $Device.UnplugAfter = $Device.Frames + 2
-        try { & $tools/Set-DccSwitch.ps1 -Port TEST -Address 1 -Position Straight -WarningVariable fromSwitch -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+        try { & $tools/Set-DccDecoder.ps1 -Port TEST -Accessory 1 -Position Straight -WarningVariable fromSwitch -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
 
         Get-Difference ($message -like "*(frame $($Device.UnplugAfter + 1))*") $true "the first error '$message'"
         Get-Difference ("$fromSwitch" -like '*may still be powered*') $true "warnings '$fromSwitch'"
     }
 
-    Test-Case 'Set-LokTrack.ps1 warns when it cannot switch off again' {
+    Test-Case 'Set-DccTrack.ps1 warns when it cannot switch off again' {
         param($Device)
 
         # The query, off and on get through, not the idle packets.
         $Device.UnplugAfter = 3
-        try { & $tools/Set-LokTrack.ps1 Main -Port TEST -WarningVariable fromTrack -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+        try { & $tools/Set-DccTrack.ps1 Main -Port TEST -WarningVariable fromTrack -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
 
         Get-Difference ($message -like '*(frame 4)*') $true "the first error '$message'"
         Get-Difference ("$fromTrack" -like '*may still be on*') $true "warnings '$fromTrack'"
@@ -954,7 +954,7 @@ try {
         param($Device)
 
         $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
-        Get-Difference "$($decoder.ManufacturerId) $($decoder.Manufacturer) $($decoder.Version) $($decoder.Configuration)" '151 Electronic Solutions Ulm GmbH 105 14' 'maker, version and CV 29'
+        Get-Difference "$($decoder.ManufacturerId) $($decoder.Manufacturer) $($decoder.Version)" '151 Electronic Solutions Ulm GmbH 105' 'maker and version'
         $state = "$($decoder.Address) $($decoder.LongAddress) $($null -eq $decoder.ConsistAddress) $($decoder.Accessory)"
         Get-Difference $state '3 False True False' 'short address, consist and accessory'
 
@@ -979,7 +979,7 @@ try {
         $Device.Cv[19] = 13
         $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST -WarningVariable warnings -WarningAction SilentlyContinue
         $empty = @($decoder.PSObject.Properties | Where-Object { $null -eq $_.Value } | ForEach-Object Name)
-        Get-Difference $empty 'ManufacturerId Manufacturer Address LongAddress Accessory Configuration' 'empty fields'
+        Get-Difference $empty 'ManufacturerId Manufacturer Address LongAddress Accessory' 'empty fields'
         Get-Difference "$($decoder.ConsistAddress) $($decoder.Version)" '13 105' 'consist from CV 19 alone, and version'
         Get-Difference ("$warnings" -like '*CV 20 is not confirmed*') $true "warnings '$warnings'"
 
@@ -1024,76 +1024,68 @@ try {
         Get-Difference "$($decoder.ManufacturerId) $($null -eq $decoder.Manufacturer)" '260 True' 'maker, from bits 0 to 3 of CV 107'
     }
 
-    Test-Case 'Set-DccDecoder.ps1 writes long and short addresses, CV 29 last' {
+    # The recipe docs/tools.md gives for an address, there and back.
+    Test-Case 'an address goes in with Set-DccDecoder.ps1 -Cv' {
         param($Device)
 
-        $rows = & $tools/Set-DccDecoder.ps1 -Port TEST -Address 1013
-        Get-Difference $Device.Writes '17=195 18=245 29=46' 'writes of 1013'
-        Get-Difference @($rows | ForEach-Object { "$($_.CV)=$($_.Value) $($_.Confirmed)" }) '17=195 True 18=245 True 29=46 True' 'rows of 1013'
+        $address = 1013
+        $configuration = (& $tools/Get-DccDecoder.ps1 -Port TEST -Cv 29).Value
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 17, 18, 29 -Value (192 + ($address -shr 8)), ($address -band 255), ($configuration -bor 32)
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        Get-Difference "$($decoder.Address) $($decoder.LongAddress) $($Device.Writes)" '1013 True 17=195 18=245 29=46' 'long address and writes'
 
-        # A decoder that clears bit 5 itself when CV 1 is written.
-        $Device.Writes.Clear()
-        $Device.Cv1ClearsLong = $true
-        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Address 5
-        Get-Difference "$($Device.Writes) $($Device.Cv[1]) $($Device.Cv[29])" '1=5 29=14 5 14' 'writes and CVs of 5'
+        $address = 5
+        $configuration = (& $tools/Get-DccDecoder.ps1 -Port TEST -Cv 29).Value
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 1, 29 -Value $address, ($configuration -band 223)
+        $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
+        Get-Difference "$($decoder.Address) $($decoder.LongAddress)" '5 False' 'short address'
+    }
+
+    Test-Case 'Set-DccDecoder.ps1 -MultiFunction sends functions without a speed, and refuses a call with neither' {
+        param($Device)
+
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
+        $Device.Sent.Clear()
+        & $tools/Set-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Function 1
+        Get-Difference ($Device.Sent -join ', ') '4 03 81 82, 4 03 B0 B3, 4 03 A0 A3, 4 03 DE 00 DD, 4 03 DF 00 DC' 'packets'
+
+        $opens = $Device.Opens
+
+        foreach ($arguments in @{}, @{ Direction = 'Reverse' }, @{ Function = 0; Direction = 'Reverse' }) {
+            $failure = Get-Failure { & $tools/Set-DccDecoder.ps1 -Port TEST -MultiFunction 3 @arguments }
+            Get-Difference ($failure.Message -like '*needs -Speed or -Function*') $true "$($arguments.Keys): '$($failure.Message)'"
+        }
+
+        # PowerShell itself keeps the two kinds apart.
+        $failure = Get-Failure { & $tools/Set-DccDecoder.ps1 -Port TEST -MultiFunction 1 -Position Diverging }
+        Get-Difference "$($failure -is [System.Management.Automation.ParameterBindingException]) $($Device.Opens - $opens)" 'True 0' 'mixed kinds: refused, opens'
+    }
+
+    Test-Case 'Set-DccDecoder.ps1 asks once for a decoder and once for each CV, before the port opens' {
+        param($Device)
 
         $cases = @(
-            @(127, '1=127 29=14'),
-            @(128, '17=192 18=128 29=46'),
-            @(10239, '17=231 18=255 29=46')
+            @(@{ MultiFunction = 3; Speed = 30; Function = 0, 2 }, 1, 'multi-function decoder at address 3', 'speed step 30, forward; functions on: 0, 2'),
+            @(@{ Accessory = 7; Position = 'Diverging' }, 1, 'accessory decoder at address 7', 'Set diverging'),
+            @(@{ Cv = 3, 4; Value = 10, 12 }, 2, 'CV 3', 'Write 10')
         )
 
         foreach ($case in $cases) {
-            $Device.Writes.Clear()
-            $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Address $case[0]
-            Get-Difference $Device.Writes $case[1] "writes of $($case[0])"
+            $arguments = $case[0] + @{ Port = 'TEST' }
+            $whatIf = Invoke-Answered $Device 'Set-DccDecoder.ps1' ($arguments + @{ WhatIf = $true })
+            Get-Difference ($whatIf.Lines -like "*What if:*$($case[3])*$($case[2])*") $true "lines '$($whatIf.Lines)'"
+
+            $no = Invoke-Answered $Device 'Set-DccDecoder.ps1' ($arguments + @{ Confirm = $true }) -Choice 2
+            Get-Difference "$($no.Questions.Count) $($Device.Opens) $($whatIf.Failure)$($no.Failure)" "$($case[1]) 0 " "No to $($case[2]): questions, opens and errors"
         }
-    }
 
-    Test-Case 'Set-DccDecoder.ps1 writes nothing to an accessory or silent decoder' {
+        $yes = Invoke-Answered $Device 'Set-DccDecoder.ps1' @{ Port = 'TEST'; Cv = 3, 4; Value = 10, 12; Confirm = $true }
+        Get-Difference "$($yes.Questions.Count) $($Device.Writes) $($yes.Failure)" '2 3=10 4=12 ' 'Yes: questions, writes and error'
+    }
+    Test-Case 'Test-DccDecoder.ps1 runs the functions and both directions, then switches off' {
         param($Device)
 
-        $Device.Cv[29] = 142
-        $failure = Get-Failure { & $tools/Set-DccDecoder.ps1 -Port TEST -Address 1013 }
-        Get-Difference ($failure.Message -like '*accessory decoder*') $true "accessory: '$($failure.Message)'"
-
-        $null = $Device.Silent.Add(29)
-        $failure = Get-Failure { & $tools/Set-DccDecoder.ps1 -Port TEST -Address 1013 }
-        Get-Difference ($failure.Message -like 'CV 29 is not confirmed*') $true "silent: '$($failure.Message)'"
-        Get-Difference $Device.Writes.Count 0 'writes'
-    }
-
-    Test-Case 'Set-DccDecoder.ps1 warns of a consist, and reports a CV that did not take' {
-        param($Device)
-
-        $Device.Cv[19] = 5
-        $null = $Device.ReadOnly.Add(18)
-        $rows = & $tools/Set-DccDecoder.ps1 -Port TEST -Address 1013 -WarningVariable warnings -WarningAction SilentlyContinue
-
-        Get-Difference ("$warnings" -like '*consist at address 5*not at 1013*') $true "consist warning '$warnings'"
-        Get-Difference @($rows | ForEach-Object { "$($_.CV) $($_.Confirmed)" }) '17 True 18 False' 'rows, without CV 29'
-        Get-Difference ("$warnings" -like '*CV 18 is not confirmed, so nothing after it was written*') $true "warnings '$warnings'"
-        Get-Difference "$($Device.Cv[19]) $($Device.Cv[29])" '5 14' 'CV 19 and 29'
-    }
-
-    Test-Case 'Set-DccDecoder.ps1 asks once, before the port opens' {
-        param($Device)
-
-        $whatIf = Invoke-Answered $Device 'Set-DccDecoder.ps1' @{ Port = 'TEST'; Address = 1013; WhatIf = $true }
-        Get-Difference "$($Device.Opens) $($whatIf.Failure)" '0 ' '-WhatIf: opens and error'
-        Get-Difference ($whatIf.Lines -match 'What if:.*long address 1013') $true "lines '$($whatIf.Lines)'"
-
-        $no = Invoke-Answered $Device 'Set-DccDecoder.ps1' @{ Port = 'TEST'; Address = 1013; Confirm = $true } -Choice 2
-        Get-Difference "$($no.Questions.Count) $($Device.Opens) $($no.Failure)" '1 0 ' 'No: questions, opens and error'
-
-        $yes = Invoke-Answered $Device 'Set-DccDecoder.ps1' @{ Port = 'TEST'; Address = 1013; Confirm = $true }
-        Get-Difference "$($yes.Questions.Count) $($Device.Writes) $($yes.Failure)" '1 17=195 18=245 29=46 ' 'Yes: questions, writes and error'
-    }
-
-    Test-Case 'Test-DccLoco.ps1 runs the functions and both directions, then switches off' {
-        param($Device)
-
-        $printed = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function 0, 2 -Speed 10 -Seconds 1 6>&1
+        $printed = & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Function 0, 2 -Speed 10 -Seconds 1 6>&1
         $speeds = @($Device.Sent | Where-Object { $_ -like '4 03 3F*' })
         $expected = '4 03 3F 80 BC', '4 03 3F 80 BC', '4 03 3F 80 BC', '4 03 3F 80 BC',
             '4 03 3F 8B B7', '4 03 3F 80 BC', '4 03 3F 0B 37', '4 03 3F 00 3C'
@@ -1106,29 +1098,29 @@ try {
         Get-Difference "$($Device.Mode) $($Device.Clock)" '0 10000' 'track, and ms waited'
     }
 
-    Test-Case 'Test-DccLoco.ps1 switches off when it is interrupted or trips' {
+    Test-Case 'Test-DccDecoder.ps1 switches off when it is interrupted or trips' {
         param($Device)
 
         $Device.HoldAt = 2
-        Invoke-Interrupted $Device 'Test-DccLoco.ps1' @{ Port = 'TEST'; Address = 3 }
+        Invoke-Interrupted $Device 'Test-DccDecoder.ps1' @{ Port = 'TEST'; MultiFunction = 3 }
         Get-Difference "$($Device.Mode) $($Device.Sent.Count)" '0 2' 'interrupted: track, frames'
 
         $Device.Sent.Clear()
         $Device.MotorLoad = 600
-        $failure = Get-Failure { & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Seconds 1 6>$null }
+        $failure = Get-Failure { & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Seconds 1 6>$null }
         Get-Difference "$($failure.Message -like '*overcurrent*') $($Device.Mode)" 'True 0' "trip: '$($failure.Message)', track"
 
-        $failure = Get-Failure { & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Current 505 }
+        $failure = Get-Failure { & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Current 505 }
         Get-Difference ($failure.Message -like '*steps of 10 mA*') $true "-Current 505: '$($failure.Message)'"
     }
 
-    Test-Case 'Test-DccLoco.ps1 -MeasureCurrent finds the lowest limit in steps of 10 mA' {
+    Test-Case 'Test-DccDecoder.ps1 -MeasureCurrent finds the lowest limit in steps of 10 mA' {
         param($Device)
 
         # A load of 20 ends the search 10 mA above a limit that trips.
         foreach ($case in @(@(10, 500, 10), @(20, 500, 20), @(375, 500, 380), @(380, 500, 380), @(500, 500, 500), @(1000, 1000, 1000))) {
             $Device.MotorLoad = $case[0]
-            $result = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Current $case[1] -MeasureCurrent 6>$null
+            $result = & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Current $case[1] -MeasureCurrent 6>$null
             Get-Difference "$($result.Current) $($result.Speed) $($Device.Mode)" "$($case[2]) 40 0" "load $($case[0]) from $($case[1])"
         }
 
@@ -1137,46 +1129,46 @@ try {
         $Device.Sent.Clear()
         $Device.OffTimes.Clear()
         $clock = $Device.Clock
-        $null = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function @() -Seconds 2 -MeasureCurrent 6>$null
+        $null = & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Function @() -Seconds 2 -MeasureCurrent 6>$null
 
         # The test itself: idle, forward, stop, reverse, stop.
         $turns = @($Device.Sent | Get-Unique | Select-Object -Skip 5 -First 6) -join ', '
         Get-Difference $turns '20 FF 00 FF, 4 03 3F A9 95, 20 FF 00 FF, 4 03 3F 29 15, 20 FF 00 FF, 4 03 3F A9 95' 'turns'
 
-        # The test: 1 s off, then 5 steps of 2 s. 5 tries: 2 s off and the 1 s of Set-LokTrack.ps1 before each, and 0,8 s between the speed packets.
+        # The test: 1 s off, then 5 steps of 2 s. 5 tries: 2 s off and the 1 s of Set-DccTrack.ps1 before each, and 0,8 s between the speed packets.
         $short = @($Device.OffTimes | Select-Object -Last 5 | Where-Object { $_ -lt 3000 })
         Get-Difference "$($Device.OffTimes.Count) $($short.Count) $($Device.Clock - $clock)" '6 0 30000' 'times on, short off times, ms waited'
     }
 
-    Test-Case 'Test-DccLoco.ps1 -MeasureCurrent counts a trip that only the last speed packet sees' {
+    Test-Case 'Test-DccDecoder.ps1 -MeasureCurrent counts a trip that only the last speed packet sees' {
         param($Device)
 
         # 5 speed packets to a try of 2 s: the 5th trips.
         $Device.MotorLoad = 300
         $Device.TripAfter = 4
-        $result = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Seconds 2 -MeasureCurrent 6>$null
+        $result = & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Seconds 2 -MeasureCurrent 6>$null
         Get-Difference $result.Current 300 'current'
     }
 
-    Test-Case 'Test-DccLoco.ps1 -MeasureCurrent switches off when it is interrupted, and ends on any other error' {
+    Test-Case 'Test-DccDecoder.ps1 -MeasureCurrent switches off when it is interrupted, and ends on any other error' {
         param($Device)
 
         # Without functions, the test sends 5 frames: the 7th is the first try's speed.
         $Device.HoldAt = 7
-        Invoke-Interrupted $Device 'Test-DccLoco.ps1' @{ Port = 'TEST'; Address = 3; Function = @(); MeasureCurrent = $true }
+        Invoke-Interrupted $Device 'Test-DccDecoder.ps1' @{ Port = 'TEST'; MultiFunction = 3; Function = @(); MeasureCurrent = $true }
         Get-Difference "$($Device.Mode) $($Device.Sent.Count)" '0 7' 'track, frames'
 
         # Unplugged in the middle of the first try: 2 frames after its first speed packet's.
         $frames = $Device.Frames
         $Device.Sent.Clear()
         $Device.MotorLoad = 10
-        $null = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function @() -Seconds 1 6>$null
+        $null = & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Function @() -Seconds 1 6>$null
         $Device.UnplugAfter = $Device.Frames + ($Device.Frames - $frames) + 6
         $message = $null
         $printed = $null
 
         try {
-            & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function @() -Seconds 1 -MeasureCurrent -InformationVariable printed -WarningVariable fromTest -WarningAction SilentlyContinue 6>$null
+            & $tools/Test-DccDecoder.ps1 -Port TEST -MultiFunction 3 -Function @() -Seconds 1 -MeasureCurrent -InformationVariable printed -WarningVariable fromTest -WarningAction SilentlyContinue 6>$null
         } catch {
             $message = $_.Exception.Message
         }

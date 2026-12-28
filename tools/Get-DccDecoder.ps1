@@ -17,12 +17,11 @@
 .OUTPUTS
     With -Cv, one row per CV: CV, Value and Confirmed.
 
-    Without it, one object: ManufacturerId, Manufacturer, Version, Address, LongAddress, ConsistAddress, Accessory and Configuration.
+    Without it, one object: ManufacturerId, Manufacturer, Version, Address, LongAddress, ConsistAddress and Accessory.
 
     Manufacturer names only the makers this works with, as in NMRA S-9.2.2, appendix A: ESU (151) and train-o-matic (78).
     Address is the one CV 29 bit 5 chooses: CV 1 (short, 1 to 127) or CV 17 and 18 (long). It is empty for an accessory decoder (CV 29 bit 7).
     ConsistAddress is from CV 19 and 20. While it is set, the locomotive takes driving commands there.
-    Configuration is CV 29 as a whole.
 
 .EXAMPLE
     ./Get-DccDecoder.ps1
@@ -181,5 +180,4 @@ if (-not $accessory -and $null -ne $cvs[19]) {
     LongAddress    = $long
     ConsistAddress = $consist
     Accessory      = $accessory
-    Configuration  = $cvs[29]
 }

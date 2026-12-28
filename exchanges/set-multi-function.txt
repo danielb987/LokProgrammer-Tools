@@ -1,8 +1,8 @@
-# Set-DccLoco.ps1: addresses as RCN-211, sections 1.2 and 3; speed and functions as RCN-212, sections 2.2.2 and 2.3.
+# Set-DccDecoder.ps1 -MultiFunction: addresses as RCN-211, sections 1.2 and 3; speed and functions as RCN-212, sections 2.2.2 and 2.3.
 source written
 
 # A short address, stopped and forward: the speed packet alone.
-request set-loco 3 0
+request set-multi-function 3 0
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -11,7 +11,7 @@ silence 250
 result done
 
 # Address 127, still short: its 7F goes as 80 7F. Reverse, step 1.
-request set-loco 127 1 reverse
+request set-multi-function 127 1 reverse
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -20,7 +20,7 @@ silence 250
 result done
 
 # Address 128, the first long one, C0 80. Step 126, forward.
-request set-loco 128 126 forward
+request set-multi-function 128 126 forward
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -29,7 +29,7 @@ silence 250
 result done
 
 # Address 1013, C3 F5. Step 126, reverse.
-request set-loco 1013 126 reverse
+request set-multi-function 1013 126 reverse
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -38,7 +38,7 @@ silence 250
 result done
 
 # Address 10239, the last one, E7 FF. Step 1, forward by default.
-request set-loco 10239 1
+request set-multi-function 10239 1
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -47,7 +47,7 @@ silence 250
 result done
 
 # The lowest function of each group (F0, F5, F9, F13, F21): the groups first, the speed last, so it repeats.
-request set-loco 3 0 forward functions 0 5 9 13 21
+request set-multi-function 3 0 forward functions 0 5 9 13 21
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -66,7 +66,7 @@ silence 250
 result done
 
 # The highest function of each group: F4, F8, F12, F20, F28.
-request set-loco 3 0 forward functions 4 8 12 20 28
+request set-multi-function 3 0 forward functions 4 8 12 20 28
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -85,7 +85,7 @@ silence 250
 result done
 
 # F1 alone: its byte 81 goes as 80 81.
-request set-loco 3 0 forward functions 1
+request set-multi-function 3 0 forward functions 1
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -104,7 +104,7 @@ silence 250
 result done
 
 # An empty list switches every function off. Step 40, reverse: 29.
-request set-loco 3 40 reverse functions
+request set-multi-function 3 40 reverse functions
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 07 00 97 00 00 00 81
@@ -123,7 +123,7 @@ silence 250
 result done
 
 # The track is off: an error, and nothing switches it on. Step 40, forward: A9.
-request set-loco 3 40
+request set-multi-function 3 40
 silence 250
 > 7F 7F 01 00 02 00 81
 < 7F 7F 02 00 05 00 97 00 00 00 81

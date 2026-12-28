@@ -18,13 +18,13 @@
     With Main: the current limit in mA, 0 to 1120 in steps of 10, 500 by default. Above it, the device switches the track off.
 
 .EXAMPLE
-    ./Set-LokTrack.ps1 Main
+    ./Set-DccTrack.ps1 Main
 
 .EXAMPLE
-    ./Set-LokTrack.ps1 Main -Current 800 -Port COM7
+    ./Set-DccTrack.ps1 Main -Current 800 -Port COM7
 
 .EXAMPLE
-    ./Set-LokTrack.ps1 Off
+    ./Set-DccTrack.ps1 Off
 #>
 [CmdletBinding()]
 param(

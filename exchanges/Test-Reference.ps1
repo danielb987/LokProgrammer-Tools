@@ -210,17 +210,17 @@ function Invoke-Request {
             $mode, $current = $rest -split ' '
 
             if ($current) {
-                & $PSScriptRoot/../tools/Set-LokTrack.ps1 -Port TEST $mode -Current $current
+                & $PSScriptRoot/../tools/Set-DccTrack.ps1 -Port TEST $mode -Current $current
             } else {
-                & $PSScriptRoot/../tools/Set-LokTrack.ps1 -Port TEST $mode
+                & $PSScriptRoot/../tools/Set-DccTrack.ps1 -Port TEST $mode
             }
 
             return 'done'
         }
-        'set-loco' {
+        'set-multi-function' {
             # Address and speed, then optionally a direction, then optionally "functions" and the ones that are on.
             $words = @($rest -split ' ')
-            $arguments = @{ Port = 'TEST'; Address = [int] $words[0]; Speed = [int] $words[1] }
+            $arguments = @{ Port = 'TEST'; MultiFunction = [int] $words[0]; Speed = [int] $words[1] }
 
             if ($words.Count -gt 2 -and $words[2] -ne 'functions') {
                 $arguments.Direction = $words[2]
@@ -232,12 +232,12 @@ function Invoke-Request {
                 $arguments.Function = [int[]] @($words | Select-Object -Skip ($list + 1))
             }
 
-            & $PSScriptRoot/../tools/Set-DccLoco.ps1 @arguments
+            & $PSScriptRoot/../tools/Set-DccDecoder.ps1 @arguments
             return 'done'
         }
-        'set-switch' {
+        'set-accessory' {
             $address, $position = $rest -split ' '
-            & $PSScriptRoot/../tools/Set-DccSwitch.ps1 -Port TEST -Address $address -Position $position
+            & $PSScriptRoot/../tools/Set-DccDecoder.ps1 -Port TEST -Accessory $address -Position $position
             return 'done'
         }
         default { throw "Unknown request '$job'." }
