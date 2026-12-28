@@ -2,7 +2,7 @@
 
 The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccDecoder.ps1 -Full`, with any command's name, shows what it takes.
 
-**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, they were merged into the 4 commands below, and reading, writing a CV, functions, driving and the current search ran again. `-Accessory` in its new form and writing a whole saved file back have only run against the [simulated decoder](../exchanges/README.md), so treat these on a decoder you care about as a test.
+**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, they were merged into the 4 commands below, and all of it but the paged CVs and the address change ran again. CV 1 to 256 of an ESU decoder were saved, 2 of them changed and the whole file written back; a second save matched the first.
 
 ## Reading CVs
 
@@ -78,6 +78,8 @@ Without `-Cv`, `Get-DccDecoder.ps1` reads CV 1, 7, 8, 17, 18, 19, 20 and 29, and
 | `Accessory` | `True` for an accessory decoder (CV 29 bit 7), which has no locomotive address |
 
 A field whose CVs are not confirmed stays empty, and so does the address if the CVs hold no valid one. If no CV is confirmed, a warning asks whether a decoder is on the track.
+
+Some accessory decoders leave bit 7 of CV 29 at 0, and then their CVs are read as a locomotive's. A _DECODERWERK_ 80101 switch drive showed `Accessory` as `False` and a `ConsistAddress` of 3, though it has none. Its address is in CV 20 and 21, as its manual says; for such a decoder, look there and read the CVs with `-Cv`.
 
 ## Changing the address
 

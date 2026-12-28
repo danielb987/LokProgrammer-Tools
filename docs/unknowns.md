@@ -84,7 +84,9 @@ The device finds an acknowledgement only while a frame's listening window is not
 
 Every `30` frame captured starts with the same seven bytes, `30 1A B6 14 0A 02 12`, followed by an MM2 packet ([`protocol.md`](protocol.md#64-30-motorola-packets)). What the six after the command set is not confirmed; sent unchanged, they drive a decoder. `1A` and `B6` match Motorola's pulse lengths, 26 µs and 182 µs. If the frame is laid out like `34`'s ([`protocol.md`](protocol.md#65-34-dcc-packets)), head `02` would repeat each packet twice, as Motorola sends them, and `12` is perhaps the packet's length in bits: 18, a Motorola packet's length, where `34` carries no length.
 
-Whether Motorola needs `16 01` after the main-track `10` is unknown: ESU's software sends it, and our script, copying it, never sent Motorola without it ([section 1.2](#12-16)).
+Motorola does not need `16 01` after the main-track `10`, though ESU's software sends it ([section 1.2](#12-16)): without it, a _LokSound 5 micro_ at address 3 drove on `30 0E 40`, step 5 forward (2026-12-28).
+
+What the device puts on the track after the last Motorola frame is unknown; after a DCC packet, it repeats that packet ([`protocol.md`](protocol.md#653-between-packets)).
 
 ## 5. Block read
 
