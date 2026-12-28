@@ -61,12 +61,13 @@ try {
             $problem = $_
         }
 
-        # Only a reply to its own frame carries a status. Otherwise a left-over reply may have come back in its place: drop what is waiting, and send "deactivate" again to know.
+        # Only a reply to its own frame carries a status. Otherwise a left-over reply may have come back in its place: a new session discards what is waiting, and leaves the track as it is. Send "deactivate" again there, to know.
         if ($problem -and -not $problem.Exception.Data.Contains('Status')) {
             $problem = $null
 
             try {
-                Clear-LokFrame $session
+                Invoke-LokProgrammer -Session $session -Close
+                $session = Invoke-LokProgrammer -Port $Port
                 Invoke-LokProgrammer -Session $session -MainPacket $deactivate
             } catch {
                 $problem = $_

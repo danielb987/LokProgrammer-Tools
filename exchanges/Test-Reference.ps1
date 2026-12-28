@@ -360,6 +360,22 @@ try {
 
     Write-Check 'Set-DccDecoder.ps1 -WhatIf opens no port' $problem
 
+    # Every module function a tool calls, by the names the module exports.
+    $routines = (Get-Module LokProgrammer).ExportedFunctions.Keys
+    $calls = foreach ($tool in Get-ChildItem $PSScriptRoot/../tools/*.ps1) {
+        $syntax = [System.Management.Automation.Language.Parser]::ParseFile($tool.FullName, [ref] $null, [ref] $null)
+
+        foreach ($call in $syntax.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+            if ($call.GetCommandName() -in $routines) {
+                [pscustomobject] @{ Tool = $tool.Name; Name = $call.GetCommandName() }
+            }
+        }
+    }
+
+    $others = @($calls | Where-Object Name -ne 'Invoke-LokProgrammer' | ForEach-Object { "$($_.Tool) calls $($_.Name)" })
+    $problem = if (-not $calls) { 'no call was found at all' } else { $others -join ', ' }
+    Write-Check 'the tools call no routine but Invoke-LokProgrammer' $problem
+
     if (-not $child.WaitForExit(20000)) {
         $problem = 'still running after 20 s'
     } elseif ("$($childOutput.Result)$($childError.Result)" -notmatch '"Write"') {

@@ -91,7 +91,7 @@ silence 250
 result error The track is off.
 
 # A reply left over from before throws the call off. "Deactivate" goes out again at once; its own reply is the next one
-# waiting, so what waits is dropped and it goes out once more.
+# waiting, so the port is opened anew, which drops what waits, and it goes out once more.
 request set-switch 1 straight
 silence 250
 > 7F 7F 01 00 02 00 81
@@ -104,6 +104,8 @@ silence 250
 < 7F 7F 02 02 07 00 81
 < 7F 7F 02 03 07 00 81
 silence 250
-> 7F 7F 01 04 34 3A 74 14 01 04 00 80 81 F1 70 81
-< 7F 7F 02 04 07 00 81
+> 7F 7F 01 00 02 00 81
+< 7F 7F 02 00 07 00 97 00 00 00 81
+> 7F 7F 01 01 34 3A 74 14 01 04 00 80 81 F1 70 81
+< 7F 7F 02 01 07 00 81
 result error 34 answered 7F-7F-02-7D
