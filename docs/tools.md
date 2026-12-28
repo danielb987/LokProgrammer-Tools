@@ -112,7 +112,7 @@ CV 257 to 512 change meaning with the page that CV 31 and CV 32 select, so they 
 
 ## Driving and switching
 
-**To stop everything:** `.\tools\Set-LokTrack.ps1 Off`. The device repeats the last packet until it is told otherwise, so a locomotive keeps running after the command that started it ends, and also if _PowerShell_ or the PC crashes. While a command runs, it holds the port, so stop a [showcase](#showcases) with Ctrl+C in its window; that switches the track off too. Opening the port can take more than 5 s if the device leaves the first query unanswered, so keep the plug within reach.
+**To stop everything:** `.\tools\Set-LokTrack.ps1 Off`. The device repeats the last packet until it is told otherwise, so a locomotive keeps running after the command that started it ends, and also if _PowerShell_ or the PC crashes. While a command runs, it holds the port, so stop [the showcase](#the-showcase) with Ctrl+C in its window; that switches the track off too. Opening the port can take more than 5 s if the device leaves the first query unanswered, so keep the plug within reach.
 
 The device has a single track output, and it is the main track while the main track is on, so several locomotives and switch decoders can sit on it. Reading and writing CVs is different: a CV write carries no address and reaches every decoder on the output. Before the next CV command, leave only the decoder it is meant for connected.
 
@@ -140,23 +140,23 @@ Only the last packet repeats. A command to another locomotive or to a switch end
 
 Addresses count linearly, as in [RCN-213](https://normen.railcommunity.de/RCN-213.pdf): address 1 is DCC accessory address 4. A switch decoder set up with a command station that counts from DCC address 0 answers here 4 lower: its 5 is 1 here, and its 1 to 4 are 2045 to 2048. Section 2.1 of the standard also describes an older numbering that departs from this one in blocks of 4 above address 252.
 
-## Showcases
+## The showcase
 
-The showcases are built from `Set-LokTrack.ps1` and `Set-DccLoco.ps1`, to show what these compose into. Watch the locomotive, on rollers or a track with room both ways, with the plug within reach: a command says what it sends, not what happens.
+`Test-DccLoco.ps1` is built from `Set-LokTrack.ps1` and `Set-DccLoco.ps1`, to show what these compose into. Watch the locomotive, on rollers or a track with room both ways, with the plug within reach: a command says what it sends, not what happens.
 
 ```powershell
 .\tools\Test-DccLoco.ps1 -Address 3
-.\tools\Measure-DccCurrent.ps1 -Address 3
+.\tools\Test-DccLoco.ps1 -Address 3 -MeasureCurrent
 ```
 
-`Test-DccLoco.ps1` switches the track on, switches each function of `-Function` (F0 unless given) on and off, drives forward, stops, drives reverse, stops and switches the track off. Each step lasts 3 s (`-Seconds`) and is printed as it starts. `-Speed` sets the speed step, 40 unless given, and `-Current` the limit.
+It switches the track on, switches each function of `-Function` (F0 unless given) on and off, drives forward, stops, drives reverse, stops and switches the track off. Each step lasts 3 s (`-Seconds`) and is printed as it starts. `-Speed` sets the speed step, 40 unless given, and `-Current` the limit.
 
-`Measure-DccCurrent.ps1` searches for the lowest current limit on which the locomotive starts and runs, in steps of 10 mA. For each limit, it switches the track off for 2 s and on again, drives for 2 s and watches for an overcurrent; the direction changes with each try. It tries `-Maximum` (1000 mA unless given) first, takes about 8 tries of 7 s and returns the address, the speed step and the current in mA.
+With `-MeasureCurrent`, it then searches for the lowest current limit on which the locomotive starts and runs, in steps of 10 mA. For each limit, it switches the track off for 2 s and on again, drives for 3 s and watches for an overcurrent; the direction changes with each try. It starts below `-Current` (500 mA unless given), which the test has just run on, takes about 6 tries of 8 s and returns the address, the speed step and the current in mA.
 
-It is a showcase, not a measuring instrument:
+The search is a showcase, not a measuring instrument:
 
-- It finds the highest draw of a try's 2 s, the start included, so the speed step matters.
-- Each limit is tried in one direction, and the direction alternates. If forward and reverse differ, the result mixes them; a second run with `-Maximum 500` tries the limits below 500 mA the other way round.
+- It finds the highest draw of a try's 3 s, the start included, so the speed step matters.
+- Each limit is tried in one direction, and the direction alternates. If forward and reverse differ, the result mixes them; a second run with `-Current 1000` tries the limits below 500 mA the other way round.
 - It rests on the device's own cut-off, whose timing is not known.
 - Each try is a cold start, so charging the decoder's capacitors may trip it as well as the motor can.
 - The device cannot see whether the locomotive moves. One that does not respond, for a wrong address or a consist, passes on what its decoder draws at rest.

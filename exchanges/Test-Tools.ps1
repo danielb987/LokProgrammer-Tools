@@ -1122,14 +1122,14 @@ try {
         Get-Difference ($failure.Message -like '*steps of 10 mA*') $true "-Current 505: '$($failure.Message)'"
     }
 
-    Test-Case 'Measure-DccCurrent.ps1 finds the lowest limit in steps of 10 mA' {
+    Test-Case 'Test-DccLoco.ps1 -MeasureCurrent finds the lowest limit in steps of 10 mA' {
         param($Device)
 
         # A load of 20 ends the search 10 mA above a limit that trips.
-        foreach ($case in @(@(10, 10), @(20, 20), @(375, 380), @(380, 380), @(1000, 1000))) {
+        foreach ($case in @(@(10, 500, 10), @(20, 500, 20), @(375, 500, 380), @(380, 500, 380), @(500, 500, 500), @(1000, 1000, 1000))) {
             $Device.MotorLoad = $case[0]
-            $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
-            Get-Difference "$($result.Current) $($result.Speed) $($Device.Mode)" "$($case[1]) 40 0" "load $($case[0])"
+            $result = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Current $case[1] -MeasureCurrent 6>$null
+            Get-Difference "$($result.Current) $($result.Speed) $($Device.Mode)" "$($case[2]) 40 0" "load $($case[0]) from $($case[1])"
         }
 
         # Forward and reverse take turns, one try after the other. A light load, so that every try gets its packets out.
@@ -1137,56 +1137,53 @@ try {
         $Device.Sent.Clear()
         $Device.OffTimes.Clear()
         $clock = $Device.Clock
-        $null = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
-        $turns = @($Device.Sent | Get-Unique | Select-Object -First 6) -join ', '
+        $null = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function @() -Seconds 2 -MeasureCurrent 6>$null
+
+        # The test itself: idle, forward, stop, reverse, stop.
+        $turns = @($Device.Sent | Get-Unique | Select-Object -Skip 5 -First 6) -join ', '
         Get-Difference $turns '20 FF 00 FF, 4 03 3F A9 95, 20 FF 00 FF, 4 03 3F 29 15, 20 FF 00 FF, 4 03 3F A9 95' 'turns'
 
-        # 7 tries: 2 s off and the 1 s of Set-LokTrack.ps1 before each, and 0,8 s between the speed packets.
-        $short = @($Device.OffTimes | Where-Object { $_ -lt 3000 })
-        Get-Difference "$($Device.OffTimes.Count) $($short.Count) $($Device.Clock - $clock)" '7 0 26600' 'tries, short off times, ms waited'
-
-        $Device.MotorLoad = 1001
-        $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -WarningVariable warnings -WarningAction SilentlyContinue 6>$null
-        Get-Difference "$($null -eq $result) $($Device.Mode)" 'True 0' 'above the maximum: no result, track'
-        Get-Difference ("$warnings" -like '*Even 1000 mA trips*') $true "warnings '$warnings'"
+        # The test: 1 s off, then 5 steps of 2 s. 5 tries: 2 s off and the 1 s of Set-LokTrack.ps1 before each, and 0,8 s between the speed packets.
+        $short = @($Device.OffTimes | Select-Object -Last 5 | Where-Object { $_ -lt 3000 })
+        Get-Difference "$($Device.OffTimes.Count) $($short.Count) $($Device.Clock - $clock)" '6 0 30000' 'times on, short off times, ms waited'
     }
 
-    Test-Case 'Measure-DccCurrent.ps1 counts a trip that only the last speed packet sees' {
+    Test-Case 'Test-DccLoco.ps1 -MeasureCurrent counts a trip that only the last speed packet sees' {
         param($Device)
 
         # 5 speed packets to a try of 2 s: the 5th trips.
-        $Device.MotorLoad = 600
+        $Device.MotorLoad = 300
         $Device.TripAfter = 4
-        $result = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 6>$null
-        Get-Difference $result.Current 600 'current'
+        $result = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Seconds 2 -MeasureCurrent 6>$null
+        Get-Difference $result.Current 300 'current'
     }
 
-    Test-Case 'Measure-DccCurrent.ps1 switches off when it is interrupted' {
+    Test-Case 'Test-DccLoco.ps1 -MeasureCurrent switches off when it is interrupted, and ends on any other error' {
         param($Device)
 
-        $Device.HoldAt = 3
-        Invoke-Interrupted $Device 'Measure-DccCurrent.ps1' @{ Port = 'TEST'; Address = 3 }
-        Get-Difference "$($Device.Mode) $($Device.Sent.Count)" '0 3' 'track, frames'
-    }
+        # Without functions, the test sends 5 frames: the 7th is the first try's speed.
+        $Device.HoldAt = 7
+        Invoke-Interrupted $Device 'Test-DccLoco.ps1' @{ Port = 'TEST'; Address = 3; Function = @(); MeasureCurrent = $true }
+        Get-Difference "$($Device.Mode) $($Device.Sent.Count)" '0 7' 'track, frames'
 
-    Test-Case 'Measure-DccCurrent.ps1 ends on any other error, and checks -Maximum first' {
-        param($Device)
-
-        $failure = Get-Failure { & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -Maximum 1005 }
-        Get-Difference "$($failure.Message -like '*steps of 10 mA*') $($Device.Opens)" 'True 0' '-Maximum 1005: error, opens'
-
-        # Unplugged in the middle of the first try.
-        $Device.UnplugAfter = 8
+        # Unplugged in the middle of the first try: 2 frames after its first speed packet's.
+        $frames = $Device.Frames
+        $Device.Sent.Clear()
+        $Device.MotorLoad = 10
+        $null = & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function @() -Seconds 1 6>$null
+        $Device.UnplugAfter = $Device.Frames + ($Device.Frames - $frames) + 6
         $message = $null
+        $printed = $null
 
         try {
-            $null = & $tools/Measure-DccCurrent.ps1 -Port TEST -Address 3 -WarningVariable fromMeasure -WarningAction SilentlyContinue 6>$null
+            & $tools/Test-DccLoco.ps1 -Port TEST -Address 3 -Function @() -Seconds 1 -MeasureCurrent -InformationVariable printed -WarningVariable fromTest -WarningAction SilentlyContinue 6>$null
         } catch {
             $message = $_.Exception.Message
         }
 
         Get-Difference ($message -like '*unplugged*') $true "the error '$message'"
-        Get-Difference ("$fromMeasure" -like '*may still be on*') $true "warnings '$fromMeasure'"
+        Get-Difference "$(@($printed)[-1])" 'Trying 250 mA, forward.' 'last line'
+        Get-Difference ("$fromTest" -like '*may still be on*') $true "warnings '$fromTest'"
     }
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
