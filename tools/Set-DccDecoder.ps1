@@ -1,100 +1,172 @@
 <#
 .SYNOPSIS
-    Gives a locomotive decoder an address.
+    Gives a locomotive decoder an address, or writes its CVs.
 
 .DESCRIPTION
-    Writes the address of a decoder on the programming track: 1 to 127 as the short address, in CV 1, and 128 to 10239 as the long one, in CV 17 and 18. CV 29 bit 5 is set to match, its other bits stay, and CV 29 is written last, only once the address is confirmed. Each CV written is then read back.
-    An accessory decoder (CV 29 bit 7) is left alone. A consist address (CV 19 and 20) stays as it is: while it is set, the locomotive takes driving commands there, so a warning says so.
+    For a decoder on an ESU LokProgrammer's programming track. Each CV is written with RCN-216's direct-mode "write byte" packet, then checked with "verify byte". The sequence: procedures.md, section 1. Writing a CV: section 3.
 
-    -WhatIf and -Confirm ask about the address as a whole, before the port opens.
+    -Address: 1 to 127 goes into CV 1 as the short address, 128 to 10239 into CV 17 and 18 as the long one. CV 29 bit 5 is set to match, its other bits stay, and CV 29 is written last, only once the address is confirmed. An accessory decoder (CV 29 bit 7) is left alone. A consist address (CV 19 and 20) stays as it is: while it is set, the locomotive takes driving commands there, so a warning says so.
+    -Cv and -Value: CV 7 and CV 8 hold the decoder's version and maker and cannot be changed; a write to them is a command, and a write to CV 8 resets the decoder. RCN-216 gives them a 1 s window, and nothing reads back, so they are not verified.
+
+    -WhatIf and -Confirm ask before the port opens: once for an address, else for each CV.
 
     Close the LokProgrammer software first: only one program can hold the port.
-    Everything goes through Get-DccCv.ps1 and Set-DccCv.ps1.
+    Everything goes through Invoke-LokProgrammer.
 
 .PARAMETER Address
     The new address, 1 to 10239. A command station sends 1 to 127 as short and 128 and up as long addresses.
 
+.PARAMETER Cv
+    The CVs to write, each 1 to 1024.
+
+.PARAMETER Value
+    The values, each 0 to 255: one for each CV of -Cv, in the same order.
+
 .OUTPUTS
-    One row per CV written: CV, Value and Confirmed, which is true if the CV read back as written.
+    One row per CV written: CV, Value, Acknowledged and Confirmed, which is true if the CV read back as written.
 
 .EXAMPLE
     ./Set-DccDecoder.ps1 -Address 1013
 
 .EXAMPLE
-    ./Set-DccDecoder.ps1 -Address 3 -WhatIf
+    ./Set-DccDecoder.ps1 -Port COM7 -Cv 29 -Value 6
+
+.EXAMPLE
+    ./Set-DccDecoder.ps1 -Cv 3, 4 -Value 10, 12
+
+.EXAMPLE
+    ./Set-DccDecoder.ps1 -Cv 29 -Value 6 -WhatIf
+
+    Says what it would write, and opens no port. With -Confirm in its place, it asks before each CV.
 #>
-[CmdletBinding(SupportsShouldProcess)]
+[CmdletBinding(SupportsShouldProcess, DefaultParameterSetName = 'Address')]
 param(
     [string] $Port = 'COM7',
-    [Parameter(Mandatory)] [ValidateRange(1, 10239)] [int] $Address
+    [Parameter(Mandatory, ParameterSetName = 'Address')] [ValidateRange(1, 10239)] [int] $Address,
+    [Parameter(Mandatory, ParameterSetName = 'Cv')] [ValidateRange(1, 1024)] [int[]] $Cv,
+    [Parameter(Mandatory, ParameterSetName = 'Cv')] [ValidateRange(0, 255)] [int[]] $Value
 )
 
 $ErrorActionPreference = 'Stop'
 
-. $PSScriptRoot/DccCvHelpers.ps1
+Import-Module $PSScriptRoot/../scripts/LokProgrammer.psm1 -Scope Local
 
-$long = $Address -gt 127
-$kind = if ($long) { 'long' } else { 'short' }
+# -WhatIf and -Confirm: every question comes before the port opens, so the track is never on while one waits for its answer.
+# $writes holds the positions in -Cv of the writes to carry out.
+if ($PSCmdlet.ParameterSetName -eq 'Address') {
+    $long = $Address -gt 127
+    $kind = if ($long) { 'long' } else { 'short' }
 
-if (-not $PSCmdlet.ShouldProcess('the decoder on the programming track', "Write the $kind address $Address")) {
+    if (-not $PSCmdlet.ShouldProcess('the decoder on the programming track', "Write the $kind address $Address")) {
+        return
+    }
+
+    $decoder = & $PSScriptRoot/Get-DccDecoder.ps1 -Port $Port
+    $configuration = $decoder.Configuration
+
+    if ($null -eq $configuration) {
+        throw 'CV 29 is not confirmed: is a decoder on the programming track?'
+    }
+
+    if ($decoder.Accessory) {
+        throw "CV 29 is ${configuration}: bit 7 marks an accessory decoder, which has no locomotive address."
+    }
+
+    if ($decoder.ConsistAddress) {
+        Write-Warning "The decoder is in a consist at address $($decoder.ConsistAddress): it takes driving commands there, not at $Address, until CV 19 and 20 are 0."
+    }
+
+    # The address as CVs, CV 29 last.
+    if ($long) {
+        $Cv = 17, 18, 29
+        $Value = (0xC0 -bor ($Address -shr 8)), ($Address -band 0xFF), ($configuration -bor 0x20)
+    } else {
+        $Cv = 1, 29
+        $Value = $Address, ($configuration -band 0xDF)
+    }
+
+    $writes = @(0..($Cv.Count - 1))
+} else {
+    # Nothing is sent for a call that cannot be carried out.
+    if ($Cv.Count -ne $Value.Count) {
+        throw '-Cv and -Value need the same number of items: each CV gets its value.'
+    }
+
+    $writes = @(
+        for ($i = 0; $i -lt $Cv.Count; $i++) {
+            if ($PSCmdlet.ShouldProcess("CV $($Cv[$i])", "Write $($Value[$i])")) {
+                $i
+            }
+        }
+    )
+}
+if ($writes.Count -eq 0) {
     return
 }
 
-# CV 29 first: its bits stay, and an accessory decoder has no locomotive address.
-$decoder = Read-DccCv $Port 29, 19, 20
+$session = Invoke-LokProgrammer -Port $Port
 
-if (-not $decoder[29].Confirmed) {
-    throw 'CV 29 is not confirmed: is a decoder on the programming track?'
-}
+try {
+    # Off for at least 1 s: the track may still be on from an earlier session (step 1).
+    Invoke-LokProgrammer -Session $session -Track Off
+    Start-Sleep -Seconds 1
 
-$configuration = $decoder[29].Value
+    # Setup (step 2): the programming track at 400 mA, as ESU's software sends it, and acknowledgement detection.
+    Invoke-LokProgrammer -Session $session -Track Programming -Current 400
+    Invoke-LokProgrammer -Session $session -Acknowledgement
 
-if ($configuration -band 0x80) {
-    throw "CV 29 is ${configuration}: bit 7 marks an accessory decoder, which has no locomotive address."
-}
+    # Power-on resets (step 3), with the 3 that open the first command sequence.
+    Invoke-LokProgrammer -Session $session -Reset 28
 
-$consist = Get-DccConsistAddress $decoder
+    foreach ($i in $writes) {
+        # CV 1 is sent as 0; CVs above 256 put their two high bits into the instruction byte.
+        $index = $Cv[$i] - 1
+        $high = $index -shr 8
+        $low = $index -band 0xFF
 
-if ($consist) {
-    Write-Warning "The decoder is in a consist at address ${consist}: it takes driving commands there, not at $Address, until CV 19 and 20 are 0."
-}
+        # Not $value: names ignore case, and that is the -Value parameter.
+        $byte = $Value[$i]
 
-if ($long) {
-    $cvs = 17, 18
-    $values = (0xC0 -bor ($Address -shr 8)), ($Address -band 0xFF)
-    $bits = $configuration -bor 0x20
-} else {
-    $cvs = , 1
-    $values = , $Address
-    $bits = $configuration -band 0xDF
-}
+        # One "write byte" packet, 0111 11AA: the decoder stores the byte. Its window is 100 ms, which is 9 resets after the command; 1 s for CV 7 and CV 8, which is 126 (section 1, step 4).
+        if ($Cv[$i] -eq 7 -or $Cv[$i] -eq 8) {
+            $tail = 126
+        } else {
+            $tail = 9
+        }
 
-$written = & $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv $cvs -Value $values -Confirm:$false -WhatIf:$false
+        $first = 0x7C -bor $high
+        $check = $first -bxor $low -bxor $byte
+        $acknowledged = Invoke-LokProgrammer -Session $session -Packet $first, $low, $byte, $check -Tail $tail
 
-# CV 29 last, and only once the other CVs are confirmed: a failed write must not switch over to a half-written address.
-if (@($written | Where-Object { -not $_.Confirmed }).Count -eq 0) {
-    $null = & $PSScriptRoot/Set-DccCv.ps1 -Port $Port -Cv 29 -Value $bits -Confirm:$false -WhatIf:$false
-    $cvs += 29
-    $values += $bits
-} else {
-    Write-Warning 'The address was not confirmed, so CV 29 is left as it was.'
-}
+        # CV 7 and CV 8 keep their value, so there is nothing to check: Confirmed is $null.
+        $confirmed = $null
 
-# Everything read back: writing one CV can change another.
-$read = Read-DccCv $Port $cvs
-$wrong = @()
+        # One "verify byte" packet checks what was stored.
+        # A write is acknowledged once the decoder has stored the value, which can be after the command packets, where the device does not listen (unknowns.md, section 3.6): Acknowledged can be false for a write that worked. Confirmed is the check.
+        if ($Cv[$i] -ne 7 -and $Cv[$i] -ne 8) {
+            $first = 0x74 -bor $high
+            $check = $first -bxor $low -bxor $byte
+            $confirmed = Invoke-LokProgrammer -Session $session -Packet $first, $low, $byte, $check -Tail 3
+        }
 
-for ($i = 0; $i -lt $cvs.Count; $i++) {
-    $row = $read[$cvs[$i]]
-    $confirmed = $row.Confirmed -and $row.Value -eq $values[$i]
+        [pscustomobject] @{ CV = $Cv[$i]; Value = $byte; Acknowledged = $acknowledged; Confirmed = $confirmed }
 
-    if (-not $confirmed) {
-        $wrong += "CV $($cvs[$i])"
+        # CV 29 comes last: a failed write must not switch over to a half-written address.
+        if ($PSCmdlet.ParameterSetName -eq 'Address' -and -not $confirmed) {
+            Write-Warning "CV $($Cv[$i]) is not confirmed, so nothing after it was written. Get-DccDecoder.ps1 shows the address the decoder has now."
+            break
+        }
     }
 
-    [pscustomobject] @{ CV = $cvs[$i]; Value = $values[$i]; Confirmed = $confirmed }
-}
+    # Run-out: resets for at least 100 ms after the last window (step 5).
+    Invoke-LokProgrammer -Session $session -Reset 13
+} finally {
+    # Off (step 6), however the write ended.
+    try {
+        Invoke-LokProgrammer -Session $session -Track Off
+    } catch {
+        Write-Warning "The track may still be on: $_"
+    }
 
-if ($wrong) {
-    Write-Warning "Not confirmed: $($wrong -join ', '). Get-DccDecoder.ps1 shows the address the decoder has now."
+    Invoke-LokProgrammer -Session $session -Close
 }

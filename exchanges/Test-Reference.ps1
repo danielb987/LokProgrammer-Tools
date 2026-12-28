@@ -191,7 +191,7 @@ function Invoke-Request {
             return 'done'
         }
         'read-cv' {
-            $row = & $PSScriptRoot/../tools/Get-DccCv.ps1 -Port TEST -Cv $rest
+            $row = & $PSScriptRoot/../tools/Get-DccDecoder.ps1 -Port TEST -Cv $rest
             return '{0} {1}' -f $row.Value, $(if ($row.Confirmed) { 'confirmed' } else { 'unconfirmed' })
         }
         'write-cv' {
@@ -199,7 +199,7 @@ function Invoke-Request {
             $pairs = $rest -split ', '
             $cvs = $pairs | ForEach-Object { ($_ -split ' ')[0] }
             $values = $pairs | ForEach-Object { ($_ -split ' ')[1] }
-            $rows = & $PSScriptRoot/../tools/Set-DccCv.ps1 -Port TEST -Cv $cvs -Value $values
+            $rows = & $PSScriptRoot/../tools/Set-DccDecoder.ps1 -Port TEST -Cv $cvs -Value $values
             $words = foreach ($row in $rows) {
                 $check = if ($null -eq $row.Confirmed) { 'unchecked' } elseif ($row.Confirmed) { 'confirmed' } else { 'unconfirmed' }
                 '{0} {1}' -f $(if ($row.Acknowledged) { 'acknowledged' } else { 'unacknowledged' }), $check
@@ -352,13 +352,13 @@ try {
     & (Get-Module LokProgrammer) { param($Port) $script:TestPort = $Port } $port
 
     try {
-        $row = & $PSScriptRoot/../tools/Set-DccCv.ps1 -Port TEST -Cv 29 -Value 6 -WhatIf
+        $row = & $PSScriptRoot/../tools/Set-DccDecoder.ps1 -Port TEST -Cv 29 -Value 6 -WhatIf
         $problem = if ($row) { 'it returned a row' } elseif ($port.Closed -or $port.Mismatch) { 'it opened the port' }
     } catch {
         $problem = $_.Exception.Message
     }
 
-    Write-Check 'Set-DccCv.ps1 -WhatIf opens no port' $problem
+    Write-Check 'Set-DccDecoder.ps1 -WhatIf opens no port' $problem
 
     if (-not $child.WaitForExit(20000)) {
         $problem = 'still running after 20 s'

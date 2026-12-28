@@ -41,7 +41,7 @@ From the project folder, with no _LokProgrammer_ connected:
 .\exchanges\Test-Reference.ps1
 ```
 
-It also checks that `Set-DccCv.ps1 -WhatIf` opens no port, and that an error at the prompt ends a routine. What it cannot show is how a real device behaves.
+It also checks that `Set-DccDecoder.ps1 -WhatIf` opens no port, and that an error at the prompt ends a routine. What it cannot show is how a real device behaves.
 
 ## The simulated decoder
 

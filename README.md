@@ -46,7 +46,7 @@ This project is not affiliated with or endorsed by ESU. _LokProgrammer_ and _Lok
 5. **Try it.** Put the locomotive on the programming track and read CV 1, the decoder's address:
 
    ```powershell
-   .\tools\Get-DccCv.ps1 -Cv 1
+   .\tools\Get-DccDecoder.ps1 -Cv 1
    ```
 
    It takes about three seconds and prints:

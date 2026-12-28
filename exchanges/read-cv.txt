@@ -1,4 +1,4 @@
-# Reading CVs with Get-DccCv.ps1: procedures.md, sections 1, 2 and 5.
+# Reading CVs with Get-DccDecoder.ps1: procedures.md, sections 1, 2 and 5.
 source written
 
 request read-cv 8

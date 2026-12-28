@@ -2,19 +2,19 @@
 
 The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccLoco.ps1 -Full`, with any command's name, shows what it takes.
 
-**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. Writing a whole saved file back has only run against the [simulated decoder](../exchanges/README.md), so treat that on a decoder you care about as a test.
+**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, the commands for CVs and addresses became one pair, and the current search moved into `Test-DccLoco.ps1`. In this form, both have only run against the [simulated decoder](../exchanges/README.md), and so has writing a whole saved file back, so treat these on a decoder you care about as a test.
 
 ## Reading CVs
 
 ```powershell
-.\tools\Get-DccCv.ps1 -Cv 29
-.\tools\Get-DccCv.ps1 -Cv 1, 2, 3, 4, 5
-.\tools\Get-DccCv.ps1 -Port COM5 -Cv 262
+.\tools\Get-DccDecoder.ps1 -Cv 29
+.\tools\Get-DccDecoder.ps1 -Cv 1, 2, 3, 4, 5
+.\tools\Get-DccDecoder.ps1 -Port COM5 -Cv 262
 ```
 
 | Parameter | Meaning |
 | --- | --- |
-| `-Cv` | One or more CV numbers, 1 to 1024. Without it, CV 7 and CV 8 (the decoder's version and maker) |
+| `-Cv` | One or more CV numbers, 1 to 1024. Without it, the command [identifies the decoder](#identifying-a-decoder) |
 | `-Port` | The COM port. `COM7` if left out |
 
 It returns one row per CV:
@@ -32,8 +32,8 @@ A read takes about 2 seconds, plus about 1 second for each CV. The track is 
 ## Writing CVs
 
 ```powershell
-.\tools\Set-DccCv.ps1 -Cv 29 -Value 6
-.\tools\Set-DccCv.ps1 -Cv 3, 4 -Value 10, 12
+.\tools\Set-DccDecoder.ps1 -Cv 29 -Value 6
+.\tools\Set-DccDecoder.ps1 -Cv 3, 4 -Value 10, 12
 ```
 
 | Parameter | Meaning |
@@ -55,7 +55,7 @@ It returns one row per CV written:
 
 `Confirmed` is the check. `Acknowledged` can be `False` for a write that worked: the decoder acknowledges once it has stored the value, which can be after the moment the device listens.
 
-**Write down the old value first**, with `Get-DccCv.ps1`, or [save all of them](#saving-comparing-and-restoring-cvs). A CV can hold several settings in its bits, and a wrong value is not undone by itself. A safe first try is CV 29 on a decoder you have read: bit 5 (value 32) chooses between the short address in CV 1 and the long one in CV 17 and CV 18. Read CV 29, write it with that bit flipped (38 becomes 6), try the locomotive on its address, then write the old value back.
+**Write down the old value first**, with `Get-DccDecoder.ps1`, or [save all of them](#saving-comparing-and-restoring-cvs). A CV can hold several settings in its bits, and a wrong value is not undone by itself. A safe first try is CV 29 on a decoder you have read: bit 5 (value 32) chooses between the short address in CV 1 and the long one in CV 17 and CV 18. Read CV 29, write it with that bit flipped (38 becomes 6), try the locomotive on its address, then write the old value back.
 
 **CV 7 and CV 8** hold the decoder's version and maker, and cannot be changed. A write to them is a command, and a write to CV 8 resets the decoder (the NMRA standard S-9.2.3 gives 8 as the value for a factory reset). They are not verified, so `Confirmed` is empty for them.
 
@@ -65,7 +65,7 @@ It returns one row per CV written:
 .\tools\Get-DccDecoder.ps1
 ```
 
-`Get-DccDecoder.ps1` reads CV 1, 7, 8, 17, 18, 19, 20 and 29, and CV 107 and 108 if CV 8 says that the maker's number is there, writes nothing and returns one object:
+Without `-Cv`, `Get-DccDecoder.ps1` reads CV 1, 7, 8, 17, 18, 19, 20 and 29, and CV 107 and 108 if CV 8 says that the maker's number is there, writes nothing and returns one object:
 
 | Field | Meaning |
 | --- | --- |
@@ -76,6 +76,7 @@ It returns one row per CV written:
 | `LongAddress` | `True` for a long address |
 | `ConsistAddress` | From CV 19 and 20; empty without a consist |
 | `Accessory` | `True` for an accessory decoder (CV 29 bit 7), which has no locomotive address |
+| `Configuration` | CV 29 as a whole |
 
 A field whose CVs are not confirmed stays empty, and so does the address if the CVs hold no valid one. If no CV is confirmed, a warning asks whether a decoder is on the track.
 
@@ -86,21 +87,21 @@ A field whose CVs are not confirmed stays empty, and so does the address if the 
 .\tools\Set-DccDecoder.ps1 -Address 3 -WhatIf
 ```
 
-Addresses 1 to 127 go into CV 1 as the short address, 128 to 10239 into CV 17 and 18 as the long one. CV 29 bit 5 is set to match, its other bits stay, and it is written last, only once the address is confirmed. Every CV written is read back, one row each: `CV`, `Value` and `Confirmed`. `-WhatIf` and `-Confirm` ask once, for the address as a whole, before the port opens.
+Addresses 1 to 127 go into CV 1 as the short address, 128 to 10239 into CV 17 and 18 as the long one. CV 29 bit 5 is set to match, its other bits stay, and it is written last, only once the address is confirmed. It returns the [same rows](#writing-cvs) as writing CVs, and stops at the first one that is not confirmed. `-WhatIf` and `-Confirm` ask once, for the address as a whole, before the port opens.
 
 An accessory decoder is left alone. A consist address (CV 19 and 20) stays as it is, and a warning says so: while it is set, the locomotive takes driving commands there, not at its own address.
 
 ## Saving, comparing and restoring CVs
 
-`Get-DccCv.ps1` returns rows, so _PowerShell_'s own commands save and compare them, and `Set-DccCv.ps1` writes them back:
+With `-Cv`, `Get-DccDecoder.ps1` returns rows, so _PowerShell_'s own commands save and compare them, and `Set-DccDecoder.ps1` writes them back:
 
 ```powershell
 # Save CV 1 to 256; the range needs its parentheses
-.\tools\Get-DccCv.ps1 -Cv (1..256) | Export-Csv decoder.csv -NoTypeInformation
+.\tools\Get-DccDecoder.ps1 -Cv (1..256) | Export-Csv decoder.csv -NoTypeInformation
 
 # Write them back
 $rows = Import-Csv decoder.csv | Where-Object { $_.Confirmed -eq 'True' -and $_.CV -notin 7, 8, 15, 16 }
-.\tools\Set-DccCv.ps1 -Cv $rows.CV -Value $rows.Value
+.\tools\Set-DccDecoder.ps1 -Cv $rows.CV -Value $rows.Value
 
 # Compare two saved files
 Compare-Object (Import-Csv decoder.csv) (Import-Csv later.csv) -Property CV, Value

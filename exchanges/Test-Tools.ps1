@@ -658,7 +658,7 @@ try {
     Test-Case 'a test can open the port TEST only' {
         param($Device)
 
-        $failure = Get-Failure { & $tools/Get-DccCv.ps1 -Port NONE -Cv 1 }
+        $failure = Get-Failure { & $tools/Get-DccDecoder.ps1 -Port NONE -Cv 1 }
 
         # The guard's own error is rewrapped on its way out (no serial port NONE), so look at what it recorded.
         if (-not $failure -or $Device.Fault -ne 'a test opened the port NONE') {
@@ -668,10 +668,10 @@ try {
         $Device.Fault = $null
     }
 
-    Test-Case 'Get-DccCv.ps1 reads the simulated decoder' {
+    Test-Case 'Get-DccDecoder.ps1 -Cv reads the simulated decoder' {
         param($Device)
 
-        $rows = & $tools/Get-DccCv.ps1 -Port TEST -Cv 1, 8, 29
+        $rows = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 1, 8, 29
 
         Get-Difference ($rows | ForEach-Object { '{0}={1} {2}' -f $_.CV, $_.Value, $_.Confirmed }) '1=3 True 8=151 True 29=14 True' 'rows'
         Get-Difference $Device.Mode 0 'track mode after'
@@ -682,7 +682,7 @@ try {
         param($Device)
 
         $null = $Device.Silent.Add(5)
-        $row = & $tools/Get-DccCv.ps1 -Port TEST -Cv 5
+        $row = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 5
 
         Get-Difference "$($row.Value) $($row.Confirmed)" '255 False' 'CV 5'
     }
@@ -691,16 +691,16 @@ try {
         param($Device)
 
         $Device.Present = $false
-        $row = & $tools/Get-DccCv.ps1 -Port TEST -Cv 8
+        $row = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 8
 
         Get-Difference "$($row.Value) $($row.Confirmed)" '255 False' 'CV 8'
     }
 
-    Test-Case 'Set-DccCv.ps1 writes, and a read-only CV is not confirmed' {
+    Test-Case 'Set-DccDecoder.ps1 -Cv writes, and a read-only CV is not confirmed' {
         param($Device)
 
         $null = $Device.ReadOnly.Add(5)
-        $rows = & $tools/Set-DccCv.ps1 -Port TEST -Cv 3, 5 -Value 127, 1
+        $rows = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 3, 5 -Value 127, 1
 
         Get-Difference ($rows | ForEach-Object { '{0} {1}' -f $_.CV, $_.Confirmed }) '3 True 5 False' 'rows'
         Get-Difference "$($Device.Cv[3]) $($Device.Cv[5])" "127 $(5 * 7 % 251)" 'memory'
@@ -709,15 +709,15 @@ try {
     }
 
     Test-Case 'CV 31 and 32 choose the page behind CV 257 to 512' {
-        $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv 31, 32 -Value 16, 1
-        $row = & $tools/Get-DccCv.ps1 -Port TEST -Cv 300
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 31, 32 -Value 16, 1
+        $row = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 300
 
         Get-Difference "$($row.Value) $($row.Confirmed)" "$((300 + 3) % 253) True" 'CV 300 of page 16/1'
     }
 
     Test-Case 'page 0/0 is CV 1 to 256 again' {
-        $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv 31, 32 -Value 0, 0
-        $row = & $tools/Get-DccCv.ps1 -Port TEST -Cv 264
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 31, 32 -Value 0, 0
+        $row = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 264
 
         Get-Difference "$($row.Value) $($row.Confirmed)" '151 True' 'CV 264 on page 0/0'
     }
@@ -726,9 +726,9 @@ try {
         param($Device)
 
         $Device.Cv[16] = 1
-        $locked = & $tools/Get-DccCv.ps1 -Port TEST -Cv 1
-        $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv 15 -Value 1
-        $open = & $tools/Get-DccCv.ps1 -Port TEST -Cv 1
+        $locked = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 1
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 15 -Value 1
+        $open = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 1
 
         Get-Difference "$($locked.Confirmed) $($open.Confirmed) $($open.Value)" 'False True 3' 'CV 1, locked and not'
     }
@@ -738,7 +738,7 @@ try {
 
         $Device.Cv1ClearsLong = $true
         $Device.Cv[29] = 38
-        $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv 1 -Value 5
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 1 -Value 5
 
         Get-Difference "$($Device.Cv[1]) $($Device.Cv[29])" '5 6' 'CV 1 and 29'
     }
@@ -928,13 +928,13 @@ try {
     }
 
     # The route docs/tools.md gives: read into a CSV file, and write the confirmed rows back without CV 7, 8, 15 and 16.
-    Test-Case 'a CSV file from Get-DccCv.ps1 goes back with Set-DccCv.ps1' {
+    Test-Case 'a CSV file from Get-DccDecoder.ps1 goes back with Set-DccDecoder.ps1' {
         param($Device)
 
         $Device.Cv[29] = 38
         $null = $Device.Silent.Add(10)
         $file = Join-Path $temp 'cvs.csv'
-        & $tools/Get-DccCv.ps1 -Port TEST -Cv (1..32) | Export-Csv -LiteralPath $file -NoTypeInformation
+        & $tools/Get-DccDecoder.ps1 -Port TEST -Cv (1..32) | Export-Csv -LiteralPath $file -NoTypeInformation
         $null = $Device.Silent.Remove(10)
         $memory = Get-Memory $Device
 
@@ -944,7 +944,7 @@ try {
         $Device.Cv1ClearsLong = $true
 
         $rows = Import-Csv -LiteralPath $file | Where-Object { $_.Confirmed -eq 'True' -and $_.CV -notin 7, 8, 15, 16 }
-        $null = & $tools/Set-DccCv.ps1 -Port TEST -Cv $rows.CV -Value $rows.Value
+        $null = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv $rows.CV -Value $rows.Value
 
         Get-Difference (Get-Memory $Device) $memory 'memory'
         Get-Difference @($Device.Writes | Where-Object { $_ -match '^(7|8|10|15|16)=' }).Count 0 'writes to CV 7, 8, 10, 15 or 16'
@@ -954,7 +954,7 @@ try {
         param($Device)
 
         $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
-        Get-Difference "$($decoder.ManufacturerId) $($decoder.Manufacturer) $($decoder.Version)" '151 Electronic Solutions Ulm GmbH 105' 'maker and version'
+        Get-Difference "$($decoder.ManufacturerId) $($decoder.Manufacturer) $($decoder.Version) $($decoder.Configuration)" '151 Electronic Solutions Ulm GmbH 105 14' 'maker, version and CV 29'
         $state = "$($decoder.Address) $($decoder.LongAddress) $($null -eq $decoder.ConsistAddress) $($decoder.Accessory)"
         Get-Difference $state '3 False True False' 'short address, consist and accessory'
 
@@ -979,7 +979,7 @@ try {
         $Device.Cv[19] = 13
         $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST -WarningVariable warnings -WarningAction SilentlyContinue
         $empty = @($decoder.PSObject.Properties | Where-Object { $null -eq $_.Value } | ForEach-Object Name)
-        Get-Difference $empty 'ManufacturerId Manufacturer Address LongAddress Accessory' 'empty fields'
+        Get-Difference $empty 'ManufacturerId Manufacturer Address LongAddress Accessory Configuration' 'empty fields'
         Get-Difference "$($decoder.ConsistAddress) $($decoder.Version)" '13 105' 'consist from CV 19 alone, and version'
         Get-Difference ("$warnings" -like '*CV 20 is not confirmed*') $true "warnings '$warnings'"
 
@@ -1072,7 +1072,7 @@ try {
 
         Get-Difference ("$warnings" -like '*consist at address 5*not at 1013*') $true "consist warning '$warnings'"
         Get-Difference @($rows | ForEach-Object { "$($_.CV) $($_.Confirmed)" }) '17 True 18 False' 'rows, without CV 29'
-        Get-Difference ("$warnings" -like '*CV 29 is left as it was*Not confirmed: CV 18*') $true "warnings '$warnings'"
+        Get-Difference ("$warnings" -like '*CV 18 is not confirmed, so nothing after it was written*') $true "warnings '$warnings'"
         Get-Difference "$($Device.Cv[19]) $($Device.Cv[29])" '5 14' 'CV 19 and 29'
     }
 
