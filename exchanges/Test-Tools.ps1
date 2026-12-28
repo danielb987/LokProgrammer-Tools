@@ -65,6 +65,7 @@ public class LokSimDevice
 
     // For interruption tests: at this main-track frame, counted from 1, Write waits for Release.
     public int HoldAt;
+    public int HoldAtFrame;                               // the same, at this frame of any kind, as Frames counts
     bool hold;
     public ManualResetEvent Held = new ManualResetEvent(false);
     public ManualResetEvent Release = new ManualResetEvent(false);
@@ -141,6 +142,7 @@ public class LokSimDevice
     public void AfterExecute()
     {
         if (HoldAt > 0 && Sent.Count == HoldAt) { HoldAt = 0; hold = true; }
+        if (HoldAtFrame > 0 && Frames == HoldAtFrame) { HoldAtFrame = 0; hold = true; }
 
         if (hold)
         {
@@ -958,6 +960,49 @@ try {
         Get-Difference ("$fromTrack" -like '*may still be on*') $true "warnings '$fromTrack'"
     }
 
+    Test-Case 'Get-DccDecoder.ps1 and Set-DccTrack.ps1 warn when the port does not close, but of power first' {
+        param($Device)
+
+        # Nothing else wrong: the result counts.
+        $Device.CloseFails = $true
+        $row = & $tools/Get-DccDecoder.ps1 -Port TEST -Cv 1 -WarningVariable fromGet -WarningAction SilentlyContinue
+        Get-Difference "$($row.Value) $("$fromGet" -like 'Failed to close*')" '3 True' "CV 1, and warnings '$fromGet'"
+        & $tools/Set-DccTrack.ps1 Main -Port TEST -WarningVariable fromTrack -WarningAction SilentlyContinue
+        Get-Difference "$($Device.Mode) $("$fromTrack" -like 'Failed to close*')" '1 True' "track, and warnings '$fromTrack'"
+
+        # Unplugged after the query, off and on.
+        foreach ($call in @{ Tool = 'Get-DccDecoder.ps1'; With = @{ Cv = 1 } }, @{ Tool = 'Set-DccTrack.ps1'; With = @{ Track = 'Main' } }) {
+            $with = $call.With
+            $message = $null
+            $warnings = $null
+            $Device.UnplugAfter = $Device.Frames + 3
+            try { $null = & $tools/$($call.Tool) -Port TEST @with -WarningVariable warnings -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+            Get-Difference ($message -like "*(frame $($Device.UnplugAfter + 1))*") $true "$($call.Tool): the first error '$message'"
+            Get-Difference ("$warnings" -like '*track may still be on*') $true "$($call.Tool): warnings '$warnings'"
+        }
+    }
+
+    Test-Case 'Get-DccDecoder.ps1 switches off when it is interrupted' {
+        param($Device)
+
+        # The 6th frame is the first bit's.
+        $Device.HoldAtFrame = 6
+        Invoke-Interrupted $Device 'Get-DccDecoder.ps1' @{ Port = 'TEST'; Cv = 1..8 }
+        Get-Difference "$($Device.Mode) $($Device.PortOpen) $($Device.Frames)" '0 False 7' 'track, port open, frames'
+    }
+
+    # -WarningAction Stop turns a warning into an error, which must not keep the port open.
+    foreach ($call in @{ Tool = 'Get-DccDecoder.ps1'; With = @{ Cv = 1 } }, @{ Tool = 'Set-DccDecoder.ps1'; With = @{ Cv = 1; Value = 3 } }, @{ Tool = 'Set-DccTrack.ps1'; With = @{ Track = 'Main' } }) {
+        Test-Case "$($call.Tool) closes the port before it warns" {
+            param($Device)
+
+            $with = $call.With
+            $Device.UnplugAfter = 3
+            $failure = Get-Failure { & $tools/$($call.Tool) -Port TEST @with -WarningAction Stop 3>$null }
+            Get-Difference "$($failure.Message -like '*track may still be on*') $($Device.PortOpen)" 'True False' "error '$($failure.Message)', and port open"
+        }
+    }
+
     # The route docs/tools.md gives: read into a CSV file, and write the confirmed rows back without CV 7, 8, 15 and 16.
     Test-Case 'a CSV file from Get-DccDecoder.ps1 goes back with Set-DccDecoder.ps1' {
         param($Device)
@@ -1053,6 +1098,7 @@ try {
         $Device.Cv[108] = 4
         $decoder = & $tools/Get-DccDecoder.ps1 -Port TEST
         Get-Difference "$($decoder.ManufacturerId) $($null -eq $decoder.Manufacturer)" '260 True' 'maker, from bits 0 to 3 of CV 107'
+        Get-Difference $Device.Opens 1 'opens'
     }
 
     # The recipe docs/tools.md gives for an address, there and back.

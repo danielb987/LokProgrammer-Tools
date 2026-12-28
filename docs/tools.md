@@ -188,3 +188,4 @@ It compares locomotives; it does not measure them exactly.
 | An error with "answered" and a row of bytes, such as "34 answered 7F-7F-02-…" | The device refused a command; the sixth byte says why ([replies](protocol.md#62-replies)) | Run it again. If it comes back, unplug the device's power and plug it in again |
 | The same, ending in "with no acknowledgement byte" | The reply was too short to say whether the decoder acknowledged | The same. No device has been seen doing this, so a report is welcome |
 | "The track may still be on" | The run ended and the track could not be switched off | `.\tools\Set-DccTrack.ps1 Off`; if that fails too, unplug the device's power |
+| "Failed to close the serial connection" | The port did not close, as can happen if the cable comes out. Without another error, the command itself worked | Plug the cable in again. If the port stays busy, open a new _PowerShell_ window |

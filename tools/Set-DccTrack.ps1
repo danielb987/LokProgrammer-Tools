@@ -48,6 +48,7 @@ if ($Current % 10 -ne 0) {
 
 $session = Invoke-LokProgrammer -Port $Port
 $on = $false
+$warning = $null
 
 try {
     # Off first, also for Main: while the track is on, the device refuses to change its mode or current (protocol.md, section 6.3.3).
@@ -63,8 +64,6 @@ try {
         $on = $true
     }
 } finally {
-    $warning = $null
-
     # Switching on failed or was interrupted, as by an overcurrent at the first packet: off again.
     if ($Track -eq 'Main' -and -not $on) {
         try {
@@ -74,9 +73,16 @@ try {
         }
     }
 
-    Invoke-LokProgrammer -Session $session -Close
+    try {
+        Invoke-LokProgrammer -Session $session -Close
+    } catch {
+        # A warning about power matters more.
+        if (-not $warning) {
+            $warning = "Failed to close the serial connection: $_"
+        }
+    }
 
-    # Warned last: after Ctrl+C, output can end this block early.
+    # Warned last: with -WarningAction Stop, a warning ends this block.
     if ($warning) {
         Write-Warning $warning
     }

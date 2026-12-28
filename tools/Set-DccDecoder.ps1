@@ -279,7 +279,7 @@ try {
         }
     }
 
-    # Warned last: after Ctrl+C, output can end this block early.
+    # Warned last: with -WarningAction Stop, a warning ends this block.
     if ($warning) {
         Write-Warning $warning
     }
