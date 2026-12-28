@@ -72,6 +72,7 @@ public class LokSimDevice
     // Frames written; from UnplugAfter on, writing fails, as when the cable comes out.
     public int Frames;
     public int UnplugAfter = -1;
+    public bool CloseFails;                               // closing the port throws
 
     // Time, moved on by the Start-Sleep stand-in: the tools keep the track off at least 1 s before switching it on.
     public int Clock;
@@ -387,7 +388,11 @@ public class LokSimPort
         return input.Dequeue();
     }
 
-    public void Close() { Closed = true; }
+    public void Close()
+    {
+        Closed = true;
+        if (device.CloseFails) { throw new System.IO.IOException("The port did not close."); }
+    }
 }
 '@
 }
@@ -914,6 +919,32 @@ try {
 
         Get-Difference ($message -like "*(frame $($Device.UnplugAfter + 1))*") $true "the first error '$message'"
         Get-Difference ("$fromSwitch" -like '*may still be powered*') $true "warnings '$fromSwitch'"
+    }
+
+    Test-Case 'Set-DccDecoder.ps1 warns when the port does not close, but of power first' {
+        param($Device)
+
+        # Nothing else wrong: the write counts.
+        $Device.CloseFails = $true
+        $row = & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 3 -Value 10 -WarningVariable fromClose -WarningAction SilentlyContinue
+        Get-Difference "$($row.Confirmed) $("$fromClose" -like 'Failed to close*')" 'True True' "confirmed, and warnings '$fromClose'"
+
+        # Unplugged after the query, off and on.
+        $Device.UnplugAfter = $Device.Frames + 3
+        try { & $tools/Set-DccDecoder.ps1 -Port TEST -Cv 3 -Value 10 -WarningVariable fromCv -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+        Get-Difference ($message -like "*(frame $($Device.UnplugAfter + 1))*") $true "-Cv: the first error '$message'"
+        Get-Difference ("$fromCv" -like '*track may still be on*') $true "-Cv: warnings '$fromCv'"
+
+        # Unplugged after the query and "activate".
+        $Device.UnplugAfter = -1
+        $Device.CloseFails = $false
+        & $tools/Set-DccTrack.ps1 Off -Port TEST
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
+        $Device.CloseFails = $true
+        $Device.UnplugAfter = $Device.Frames + 2
+        try { & $tools/Set-DccDecoder.ps1 -Port TEST -Accessory 1 -Position Straight -WarningVariable fromSwitch -WarningAction SilentlyContinue } catch { $message = $_.Exception.Message }
+        Get-Difference ($message -like "*(frame $($Device.UnplugAfter + 1))*") $true "-Accessory: the first error '$message'"
+        Get-Difference ("$fromSwitch" -like '*may still be powered*') $true "-Accessory: warnings '$fromSwitch'"
     }
 
     Test-Case 'Set-DccTrack.ps1 warns when it cannot switch off again' {

@@ -15,7 +15,7 @@
     -Cv and -Value: write CVs on the programming track, to whatever decoder is on it. Each CV is written with RCN-216's direct-mode "write byte" packet, then checked with "verify byte". The sequence: procedures.md, section 1. Writing a CV: section 3. The track is off afterwards.
     CV 7 and CV 8 hold the decoder's version and maker and cannot be changed; a write to them is a command, and a write to CV 8 resets the decoder. RCN-216 gives them a 1 s window, and nothing reads back, so they are not verified.
 
-    -WhatIf and -Confirm ask before the port opens: for each CV, or once for the command.
+    -WhatIf and -Confirm are evaluated before the port opens: -WhatIf reports each CV or command; -Confirm prompts for each CV, or once for the command.
 
     Close the LokProgrammer software first: only one program can hold the port.
     Everything goes through Invoke-LokProgrammer.
@@ -48,21 +48,13 @@
     With -Cv, one row per CV written: CV, Value, Acknowledged and Confirmed, which is true if the CV read back as written. Otherwise nothing.
 
 .EXAMPLE
-    ./Set-DccDecoder.ps1 -MultiFunction 3 -Speed 30 -Function 0
-
-.EXAMPLE
-    ./Set-DccDecoder.ps1 -MultiFunction 1234 -Speed 0 -Direction Reverse
+    ./Set-DccDecoder.ps1 -MultiFunction 3 -Speed 30 -Direction Reverse -Function 0, 1, 2
 
 .EXAMPLE
     ./Set-DccDecoder.ps1 -Accessory 1 -Position Diverging
 
 .EXAMPLE
     ./Set-DccDecoder.ps1 -Cv 3, 4 -Value 10, 12
-
-.EXAMPLE
-    ./Set-DccDecoder.ps1 -Cv 29 -Value 6 -WhatIf
-
-    Says what it would write, and opens no port. With -Confirm in its place, it asks before each CV.
 #>
 [CmdletBinding(SupportsShouldProcess, PositionalBinding = $false)]
 param(
@@ -85,7 +77,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module $PSScriptRoot/../scripts/LokProgrammer.psm1 -Scope Local
 
 # A main-track packet for -MainPacket: the bytes and their XOR (RCN-211, section 2).
-function New-Packet {
+function New-DccPacket {
     param([int] $Repeat, [int[]] $Bytes)
 
     $check = 0
@@ -99,7 +91,7 @@ function New-Packet {
 
 # A multi-function decoder's packets: its functions, if a list is given, then its speed, if there is one.
 # 4 of each: F13 and up are asked for at least 3 times (RCN-212, section 2.3).
-function New-MultiFunctionPacket {
+function New-DccMultiFunctionPacket {
     param([int] $Address, $Speed, [string] $Direction, $Function)
 
     # One byte for 1 to 127; above that, two bytes, the first C0 and the address's high bits (RCN-211, sections 1.2 and 3).
@@ -118,13 +110,13 @@ function New-MultiFunctionPacket {
         }
 
         # F0 to F4: 100D-DDDD, F0 in bit 4, F1 to F4 in bits 0 to 3.
-        New-Packet 4 ($to + (0x80 -bor (($on -band 1) -shl 4) -bor (($on -shr 1) -band 0x0F)))
+        New-DccPacket 4 ($to + (0x80 -bor (($on -band 1) -shl 4) -bor (($on -shr 1) -band 0x0F)))
         # F5 to F8: 1011-DDDD. F9 to F12: 1010-DDDD. The lowest function in bit 0, here and below.
-        New-Packet 4 ($to + (0xB0 -bor (($on -shr 5) -band 0x0F)))
-        New-Packet 4 ($to + (0xA0 -bor (($on -shr 9) -band 0x0F)))
+        New-DccPacket 4 ($to + (0xB0 -bor (($on -shr 5) -band 0x0F)))
+        New-DccPacket 4 ($to + (0xA0 -bor (($on -shr 9) -band 0x0F)))
         # F13 to F20: DE, byte. F21 to F28: DF, byte.
-        New-Packet 4 ($to + 0xDE + (($on -shr 13) -band 0xFF))
-        New-Packet 4 ($to + 0xDF + (($on -shr 21) -band 0xFF))
+        New-DccPacket 4 ($to + 0xDE + (($on -shr 13) -band 0xFF))
+        New-DccPacket 4 ($to + 0xDF + (($on -shr 21) -band 0xFF))
     }
 
     if ($null -ne $Speed) {
@@ -135,13 +127,13 @@ function New-MultiFunctionPacket {
             $code = $code -bor 0x80
         }
 
-        New-Packet 4 ($to + 0x3F + $code)
+        New-DccPacket 4 ($to + 0x3F + $code)
     }
 }
 
 # An accessory decoder's packets: "activate", then "deactivate", 10AA-AAAA 1AAA-DAAR (RCN-213, section 2.1).
 # "Deactivate" is last, so the device is left repeating it: a repeated "activate" can keep the drive powered.
-function New-AccessoryPacket {
+function New-DccAccessoryPacket {
     param([int] $Address, [string] $Position)
 
     # User address 1 is DCC address 4; the last 4 user addresses are DCC 0 to 3. Byte 1 holds address bits 2 to 7; byte 2
@@ -150,12 +142,12 @@ function New-AccessoryPacket {
     $first = 0x80 -bor (($dcc -shr 2) -band 0x3F)
     $second = 0x80 -bor (((-bnot ($dcc -shr 8)) -band 7) -shl 4) -bor (($dcc -band 3) -shl 1) -bor [int] ($Position -eq 'Straight')
 
-    New-Packet 28 ($first, ($second -bor 0x08))
-    New-Packet 4 ($first, $second)
+    New-DccPacket 28 ($first, ($second -bor 0x08))
+    New-DccPacket 4 ($first, $second)
 }
 
 # Writes CVs on the programming track, each a hashtable of Cv and Value: a row for each. The caller switches the track off (step 6).
-function Write-Cv {
+function Write-DccCv {
     param($Session, [hashtable[]] $Write)
 
     # Off for at least 1 s: the track may still be on from an earlier session (procedures.md, section 1, step 1).
@@ -219,12 +211,12 @@ switch ($PSCmdlet.ParameterSetName) {
         ) -join '; '
 
         if ($PSCmdlet.ShouldProcess("the multi-function decoder at address $MultiFunction", "Set $what")) {
-            $packets = @(New-MultiFunctionPacket $MultiFunction $step $Direction $on)
+            $packets = @(New-DccMultiFunctionPacket $MultiFunction $step $Direction $on)
         }
     }
     'Accessory' {
         if ($PSCmdlet.ShouldProcess("the accessory decoder at address $Accessory", "Set $($Position.ToLower())")) {
-            $packets = @(New-AccessoryPacket $Accessory $Position)
+            $packets = @(New-DccAccessoryPacket $Accessory $Position)
         }
     }
     'Cv' {
@@ -252,7 +244,7 @@ $warning = $null
 
 try {
     if ($writes) {
-        Write-Cv $session $writes
+        Write-DccCv $session $writes
     } else {
         # All in one call, so they go out back to back and the last one is left repeating.
         Invoke-LokProgrammer -Session $session -MainPacket $packets
@@ -267,7 +259,7 @@ try {
         } catch {
             $warning = "The track may still be on: $_"
         }
-    } elseif ($Accessory -and -not $done) {
+    } elseif ($PSCmdlet.ParameterSetName -eq 'Accessory' -and -not $done) {
         try {
             Invoke-LokProgrammer -Session $session -MainPacket $packets[-1]
         } catch {
@@ -278,7 +270,14 @@ try {
         }
     }
 
-    Invoke-LokProgrammer -Session $session -Close
+    try {
+        Invoke-LokProgrammer -Session $session -Close
+    } catch {
+        # A warning about power matters more.
+        if (-not $warning) {
+            $warning = "Failed to close the serial connection: $_"
+        }
+    }
 
     # Warned last: after Ctrl+C, output can end this block early.
     if ($warning) {
