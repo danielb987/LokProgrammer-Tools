@@ -75,13 +75,9 @@ function Set-LokDevice {
         $payload = 0x10, $code, 0x00, ($Current / 10), 0x19
     }
 
-    # Send the frame and receive its reply, the one with its number (section 5).
-    # Replies before it answer frames of a call that was interrupted, as by Ctrl+C: skip them.
+    # Send the frame and receive its reply (section 5).
     $sent = Send-LokFrame $Session $payload
-
-    do {
-        $reply = Receive-LokFrame $Session
-    } while ($reply[3] -ne $sent[3])
+    $reply = Receive-LokFrame $Session -To $sent
 
     # Carried out (section 6.2).
     if ($reply[5] -ne 0x00) {

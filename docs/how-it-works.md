@@ -32,13 +32,13 @@ Each routine cites the sections it rests on. The routines hold only what is spec
 | Physical | [`Connect-LokPort`](../scripts/Connect-LokPort.ps1) | Opens the port; returns the session: the port and the next sequence number |
 | Physical | [`Disconnect-LokPort`](../scripts/Disconnect-LokPort.ps1) | Closes the port; leaves the track as it is |
 | Data link | [`Send-LokFrame`](../scripts/Send-LokFrame.ps1) | Sends one frame; returns it as sent |
-| Data link | [`Receive-LokFrame`](../scripts/Receive-LokFrame.ps1) | Receives the next frame; the caller matches and checks it |
+| Data link | [`Receive-LokFrame`](../scripts/Receive-LokFrame.ps1) | Receives the next frame, or with `-To` the reply to a frame sent; the caller checks it |
 | Data link | [`Clear-LokFrame`](../scripts/Clear-LokFrame.ps1) | Discards the frames waiting to be read |
 | Application | [`Get-LokDevice`](../scripts/Get-LokDevice.ps1) | Asks the queries `02 00` to `02 08`; returns their raw answers |
 | Application | [`Set-LokDevice`](../scripts/Set-LokDevice.ps1) | `-Track`: off, or on in a mode with a current; `-Acknowledgement`: switches on acknowledgement detection, which reads need |
 | Application | [`Write-LokPacket`](../scripts/Write-LokPacket.ps1) | Puts up to 8 DCC packets on the track back to back, or one Motorola packet; returns each DCC packet's acknowledgement |
 
-Every routine except for `Connect-LokPort` takes the session, and so does `Invoke-LokProgrammer` for every job but opening it. Whoever calls `Receive-LokFrame` receives every reply to what it sent, matches each by its sequence number and checks its result.
+Every routine except for `Connect-LokPort` takes the session, and so does `Invoke-LokProgrammer` for every job but opening it. Whoever calls `Receive-LokFrame` receives every reply to what it sent and checks its result. `-To` matches a reply by its sequence number and discards those before it, which answer a call that was interrupted.
 
 Calls go downwards only: the orchestrator calls the application layer, which calls the data link, which calls the physical layer. A lower layer never calls a higher one.
 

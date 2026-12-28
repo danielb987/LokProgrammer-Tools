@@ -9,7 +9,7 @@
     Once its queue is empty, the device repeats the last packet until the next one arrives (section 6.5.3):
     end a call with resets where a repeat of its last packet would matter.
     Motorola: sends one packet in one 30 frame; Motorola has no acknowledgement.
-    Receives every reply before checking any, then throws on the first that answers another frame, reports an
+    Receives every reply before checking any, then throws on the first that reports an
     overcurrent, is refused, or lacks the acknowledgement its frame asked for. The error names an overcurrent or a
     track that is off, and keeps the reply's bytes; its Exception.Data['Status'] holds the reply's status byte.
     See protocol.md, sections 5, 6.2, 6.4 and 6.5.
@@ -108,21 +108,18 @@ function Write-LokPacket {
     $replies = [byte[][]]::new($payloads.Count)
 
     for ($i = 0; $i -lt $payloads.Count; $i++) {
-        $replies[$i] = Receive-LokFrame $Session
+        $replies[$i] = Receive-LokFrame $Session -To $sent[$i]
     }
 
-    # Each reply answers its own frame (section 5), reports no overcurrent and says it was carried out (section 6.2).
+    # Each reply reports no overcurrent and says it was carried out (section 6.2).
     # The status is read by its bits: bit 04 changes with what is on the track (unknowns.md, section 2.1).
     for ($i = 0; $i -lt $payloads.Count; $i++) {
         $reply = $replies[$i]
-        $ownFrame = $reply[3] -eq $sent[$i][3]
         $status = $reply[4]
         $answered = '{0:X2} answered {1}' -f $payloads[$i][0], [BitConverter]::ToString($reply)
         $message = $null
 
-        if (-not $ownFrame) {
-            $message = $answered
-        } elseif ($status -band 0x08) {
+        if ($status -band 0x08) {
             # Overcurrent, status 09: the device has switched the track off. An error whatever the result byte says.
             $message = "The LokProgrammer switched the track off: overcurrent. ($answered)"
         } elseif ($reply[5] -eq 0x04 -and -not ($status -band 0x0A)) {
@@ -135,12 +132,8 @@ function Write-LokPacket {
         if ($message) {
             $failure = [System.InvalidOperationException]::new($message)
 
-            # The status byte, for a caller that must tell an overcurrent from other failures. A reply to another
-            # frame tells nothing about this one.
-            if ($ownFrame) {
-                $failure.Data['Status'] = $status
-            }
-
+            # The status byte, for a caller that must tell an overcurrent from other failures.
+            $failure.Data['Status'] = $status
             throw $failure
         }
     }

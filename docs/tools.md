@@ -2,7 +2,7 @@
 
 The commands below run from the project folder, in _PowerShell_. Installing and finding the port come first: [Installation](../README.md#installation). Every command that talks to the device takes `-Port`, `COM7` if left out, and `Get-Help .\tools\Set-DccDecoder.ps1 -Full`, with any command's name, shows what it takes.
 
-**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, they were merged into the 4 commands below. In this form they have only run against the [simulated decoder](../exchanges/README.md), and so has writing a whole saved file back, so treat them on a decoder you care about as a test.
+**What has been tried.** On 2026-12-27, every command ran on a real _LokProgrammer_ with real decoders: CVs read and written, a paged one among them, an address changed, a locomotive driven, its start current searched for and a turnout switched. On 2026-12-28, they were merged into the 4 commands below, and reading, writing a CV, functions, driving and the current search ran again. `-Accessory` in its new form and writing a whole saved file back have only run against the [simulated decoder](../exchanges/README.md), so treat these on a decoder you care about as a test.
 
 ## Reading CVs
 
@@ -185,6 +185,6 @@ It compares locomotives; it does not measure them exactly.
 | `Acknowledged` is `False` after a write, `Confirmed` is `True` | Normal | Nothing |
 | "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short. Then run a CV command again, or, for driving, `Set-DccTrack.ps1 Main`, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
 | "The track is off." | A driving or switching command found the track off; it never switches it on | `.\tools\Set-DccTrack.ps1 Main` |
-| An error with "answered" and a row of bytes, such as "34 answered 7F-7F-02-…" | The device refused a command, or its reply was not the one expected; the sixth byte says why ([replies](protocol.md#62-replies)) | Run it again. If it comes back, unplug the device's power and plug it in again |
+| An error with "answered" and a row of bytes, such as "34 answered 7F-7F-02-…" | The device refused a command; the sixth byte says why ([replies](protocol.md#62-replies)) | Run it again. If it comes back, unplug the device's power and plug it in again |
 | The same, ending in "with no acknowledgement byte" | The reply was too short to say whether the decoder acknowledged | The same. No device has been seen doing this, so a report is welcome |
 | "The track may still be on" | The run ended and the track could not be switched off | `.\tools\Set-DccTrack.ps1 Off`; if that fails too, unplug the device's power |

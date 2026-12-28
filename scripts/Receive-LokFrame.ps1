@@ -9,6 +9,10 @@
 .PARAMETER Session
     The session, as Connect-LokPort returned it.
 
+.PARAMETER To
+    A frame, as Send-LokFrame returned it: receives the reply to it, the one with its number, and discards those before it.
+    They answer frames of a call that was interrupted, as by Ctrl+C.
+
 .OUTPUTS
     The frame as a byte array, unescaped, without its end byte.
     Byte 3 is the sequence number of the frame it answers; the payload starts at byte 4. In a reply the payload
@@ -17,7 +21,15 @@
 #>
 
 function Receive-LokFrame {
-    param($Session)
+    param($Session, [byte[]] $To)
+
+    if ($To) {
+        do {
+            $reply = Receive-LokFrame $Session
+        } while ($reply[3] -ne $To[3])
+
+        return , $reply
+    }
 
     # Start: skip to 7F 7F. Escaped data cannot produce it, so it marks a frame.
     $previous = -1

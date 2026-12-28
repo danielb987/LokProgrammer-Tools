@@ -889,8 +889,8 @@ try {
         $Device.HoldAt = $Device.Sent.Count + 1
         Invoke-Interrupted $Device 'Set-DccDecoder.ps1' @{ Port = 'TEST'; Accessory = 1; Position = 'Straight' }
 
-        # Once at once, and once more because the reply it read was the interrupted call's.
-        Get-Difference ($Device.Sent -join ', ') '20 FF 00 FF, 28 81 F9 78, 4 81 F1 70, 4 81 F1 70' 'packets'
+        # Once: the replies to the interrupted call are skipped.
+        Get-Difference ($Device.Sent -join ', ') '20 FF 00 FF, 28 81 F9 78, 4 81 F1 70' 'packets'
         Get-Difference $Device.Repeating '81 F1 70' 'left on the track'
     }
 

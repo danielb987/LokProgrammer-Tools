@@ -30,9 +30,10 @@ request dcc programming 5 1 74 07 4E 3D, 3 0 00 00 00
 < 7F 7F 02 11 05 04 81
 result error 34 answered
 
-# A reply to another frame.
+# A reply to a frame of a call that was interrupted comes first, acknowledged: skipped by its number.
 count 20
 request dcc programming 5 1 74 07 4E 3D
 > 7F 7F 01 20 34 3A 64 12 02 05 01 74 07 4E 3D 81
 < 7F 7F 02 1F 07 00 06 81
-result error 34 answered
+< 7F 7F 02 20 07 00 00 81
+result no
