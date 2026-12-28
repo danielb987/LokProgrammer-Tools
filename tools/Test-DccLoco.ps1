@@ -3,7 +3,7 @@
     Runs a locomotive through its paces on the main track: functions, forward, reverse.
 
 .DESCRIPTION
-    A showcase of Set-DccTrack.ps1 and Set-DccLoco.ps1. It switches the track on, each function of -Function on and off, drives forward, stops, drives reverse, stops, and switches the track off. Each step lasts -Seconds and is printed as it starts.
+    A showcase of Set-LokTrack.ps1 and Set-DccLoco.ps1. It switches the track on, each function of -Function on and off, drives forward, stops, drives reverse, stops, and switches the track off. Each step lasts -Seconds and is printed as it starts.
     The track is off again however the test ends, also after Ctrl+C.
 
     Watch the locomotive, on rollers or a short track with the plug within reach: the command says what it sends, not what happens.
@@ -42,7 +42,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Checked here as well as in Set-DccTrack.ps1, so that a bad -Current opens no port: the limit goes in steps of 10 mA.
+# Checked here as well as in Set-LokTrack.ps1, so that a bad -Current opens no port: the limit goes in steps of 10 mA.
 if ($Current % 10 -ne 0) {
     throw "The current goes in steps of 10 mA; not $Current."
 }
@@ -62,7 +62,7 @@ $steps = @(
 
 try {
     Write-Information "Track on, limit $Current mA." -InformationAction Continue
-    & $PSScriptRoot/Set-DccTrack.ps1 Main -Port $Port -Current $Current
+    & $PSScriptRoot/Set-LokTrack.ps1 Main -Port $Port -Current $Current
     Start-Sleep -Seconds $Seconds
 
     foreach ($step in $steps) {
@@ -74,7 +74,7 @@ try {
 } finally {
     # Off first, then said: the track must not stay on, however the test ends.
     try {
-        & $PSScriptRoot/Set-DccTrack.ps1 Off -Port $Port
+        & $PSScriptRoot/Set-LokTrack.ps1 Off -Port $Port
         Write-Information 'Track off.' -InformationAction Continue
     } catch {
         Write-Warning "The track may still be on: $_"

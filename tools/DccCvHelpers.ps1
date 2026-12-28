@@ -1,4 +1,4 @@
-# Helpers for Get-DccDecoder.ps1 and Set-DccAddress.ps1, which dot-source this file. Not a command of its own.
+# Helpers for Get-DccDecoder.ps1 and Set-DccDecoder.ps1, which dot-source this file. Not a command of its own.
 
 # CVs of the decoder on the programming track, as a table from each CV to its row.
 function Read-DccCv {

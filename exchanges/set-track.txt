@@ -1,4 +1,4 @@
-# Set-DccTrack.ps1: the main track on and off. protocol.md, sections 6.3.3 and 6.5.3; the idle packet, RCN-211, section 4.2.
+# Set-LokTrack.ps1: the main track on and off. protocol.md, sections 6.3.3 and 6.5.3; the idle packet, RCN-211, section 4.2.
 source written
 
 # Off, then on at 500 mA, then 20 idle packets: the rails carry nothing before the first one.

@@ -82,8 +82,8 @@ A field whose CVs are not confirmed stays empty, and so does the address if the 
 ## Changing the address
 
 ```powershell
-.\tools\Set-DccAddress.ps1 -Address 1013
-.\tools\Set-DccAddress.ps1 -Address 3 -WhatIf
+.\tools\Set-DccDecoder.ps1 -Address 1013
+.\tools\Set-DccDecoder.ps1 -Address 3 -WhatIf
 ```
 
 Addresses 1 to 127 go into CV 1 as the short address, 128 to 10239 into CV 17 and 18 as the long one. CV 29 bit 5 is set to match, its other bits stay, and it is written last, only once the address is confirmed. Every CV written is read back, one row each: `CV`, `Value` and `Confirmed`. `-WhatIf` and `-Confirm` ask once, for the address as a whole, before the port opens.
@@ -112,21 +112,21 @@ CV 257 to 512 change meaning with the page that CV 31 and CV 32 select, so they 
 
 ## Driving and switching
 
-**To stop everything:** `.\tools\Set-DccTrack.ps1 Off`. The device repeats the last packet until it is told otherwise, so a locomotive keeps running after the command that started it ends, and also if _PowerShell_ or the PC crashes. While a command runs, it holds the port, so stop a [showcase](#showcases) with Ctrl+C in its window; that switches the track off too. Opening the port can take more than 5 s if the device leaves the first query unanswered, so keep the plug within reach.
+**To stop everything:** `.\tools\Set-LokTrack.ps1 Off`. The device repeats the last packet until it is told otherwise, so a locomotive keeps running after the command that started it ends, and also if _PowerShell_ or the PC crashes. While a command runs, it holds the port, so stop a [showcase](#showcases) with Ctrl+C in its window; that switches the track off too. Opening the port can take more than 5 s if the device leaves the first query unanswered, so keep the plug within reach.
 
 The device has a single track output, and it is the main track while the main track is on, so several locomotives and switch decoders can sit on it. Reading and writing CVs is different: a CV write carries no address and reaches every decoder on the output. Before the next CV command, leave only the decoder it is meant for connected.
 
 ```powershell
-.\tools\Set-DccTrack.ps1 Main
+.\tools\Set-LokTrack.ps1 Main
 .\tools\Set-DccLoco.ps1 -Address 3 -Speed 30 -Function 0
 .\tools\Set-DccLoco.ps1 -Address 3 -Speed 0
 .\tools\Set-DccSwitch.ps1 -Address 1 -Position Diverging
-.\tools\Set-DccTrack.ps1 Off
+.\tools\Set-LokTrack.ps1 Off
 ```
 
 ### The track
 
-`Set-DccTrack.ps1 Main` switches the track off, waits 1 s, switches it on and sends idle packets, since the rails carry nothing before the first packet. `-Current` sets the limit, 500 mA unless given, up to 1120 mA in steps of 10; above it, the device switches the track off. `Main` on a running track interrupts it for that second.
+`Set-LokTrack.ps1 Main` switches the track off, waits 1 s, switches it on and sends idle packets, since the rails carry nothing before the first packet. `-Current` sets the limit, 500 mA unless given, up to 1120 mA in steps of 10; above it, the device switches the track off. `Main` on a running track interrupts it for that second.
 
 ### Locomotives
 
@@ -136,13 +136,13 @@ Only the last packet repeats. A command to another locomotive or to a switch end
 
 ### Switches
 
-`Set-DccSwitch.ps1 -Address 1 -Position Diverging` gives the switch decoder "activate" for about 200 ms, then "deactivate". If the command fails or is interrupted, "deactivate" goes out again; if that fails too, a warning says that the switch may still be powered, and `Set-DccTrack.ps1 Off` ends that.
+`Set-DccSwitch.ps1 -Address 1 -Position Diverging` gives the switch decoder "activate" for about 200 ms, then "deactivate". If the command fails or is interrupted, "deactivate" goes out again; if that fails too, a warning says that the switch may still be powered, and `Set-LokTrack.ps1 Off` ends that.
 
 Addresses count linearly, as in [RCN-213](https://normen.railcommunity.de/RCN-213.pdf): address 1 is DCC accessory address 4. A switch decoder set up with a command station that counts from DCC address 0 answers here 4 lower: its 5 is 1 here, and its 1 to 4 are 2045 to 2048. Section 2.1 of the standard also describes an older numbering that departs from this one in blocks of 4 above address 252.
 
 ## Showcases
 
-The showcases are built from `Set-DccTrack.ps1` and `Set-DccLoco.ps1`, to show what these compose into. Watch the locomotive, on rollers or a track with room both ways, with the plug within reach: a command says what it sends, not what happens.
+The showcases are built from `Set-LokTrack.ps1` and `Set-DccLoco.ps1`, to show what these compose into. Watch the locomotive, on rollers or a track with room both ways, with the plug within reach: a command says what it sends, not what happens.
 
 ```powershell
 .\tools\Test-DccLoco.ps1 -Address 3
@@ -173,8 +173,8 @@ It compares locomotives; it does not measure them exactly.
 | "Nothing on COM7 answered 02 00 in 10 tries…" | The port is not the LokProgrammer's, or the device is off | Check its power and the port number |
 | `Confirmed` is `False`, or values like 255 and 0 that do not fit the decoder | The decoder does not answer reliably | Clean the wheels and the track contacts, try again; some decoders (a Fleischmann one did) cannot be read this way at all |
 | `Acknowledged` is `False` after a write, `Confirmed` is `True` | Normal | Nothing |
-| "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short. Then run a CV command again, or, for driving, `Set-DccTrack.ps1 Main`, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
-| "The track is off." | A driving or switching command found the track off; it never switches it on | `.\tools\Set-DccTrack.ps1 Main` |
+| "The LokProgrammer switched the track off: overcurrent." | The track drew more than the current limit: a short, such as a derailed wheel, or a load above the limit | Remove the short. Then run a CV command again, or, for driving, `Set-LokTrack.ps1 Main`, with a higher `-Current` if the load needs it, as a switch drive's pulse may |
+| "The track is off." | A driving or switching command found the track off; it never switches it on | `.\tools\Set-LokTrack.ps1 Main` |
 | An error with "answered" and a row of bytes, such as "34 answered 7F-7F-02-…" | The device refused a command, or its reply was not the one expected; the sixth byte says why ([replies](protocol.md#62-replies)) | Run it again. If it comes back, unplug the device's power and plug it in again |
 | The same, ending in "with no acknowledgement byte" | The reply was too short to say whether the decoder acknowledged | The same. No device has been seen doing this, so a report is welcome |
-| "The track may still be on" | The run ended and the track could not be switched off | `.\tools\Set-DccTrack.ps1 Off`; if that fails too, unplug the device's power |
+| "The track may still be on" | The run ended and the track could not be switched off | `.\tools\Set-LokTrack.ps1 Off`; if that fails too, unplug the device's power |

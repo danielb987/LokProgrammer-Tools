@@ -60,12 +60,12 @@ function Test-Limit {
     $direction = if ($script:forward) { 'Forward' } else { 'Reverse' }
 
     Write-Information "Trying $Limit mA, $($direction.ToLower())." -InformationAction Continue
-    & $PSScriptRoot/Set-DccTrack.ps1 Off -Port $Port
+    & $PSScriptRoot/Set-LokTrack.ps1 Off -Port $Port
     Start-Sleep -Seconds 2
 
     try {
         # The first packets may trip already.
-        & $PSScriptRoot/Set-DccTrack.ps1 Main -Port $Port -Current $Limit
+        & $PSScriptRoot/Set-LokTrack.ps1 Main -Port $Port -Current $Limit
 
         # The reply to each speed packet tells of a trip. The last one goes out right before the track goes off, so a late
         # trip is seen. A command takes about 0,3 s to open the port, so 0,2 s more make 0,5 s.
@@ -114,7 +114,7 @@ try {
 } finally {
     # Off first, then said: the track must not stay on, however the search ends.
     try {
-        & $PSScriptRoot/Set-DccTrack.ps1 Off -Port $Port
+        & $PSScriptRoot/Set-LokTrack.ps1 Off -Port $Port
     } catch {
         Write-Warning "The track may still be on: $_"
     }

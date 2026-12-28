@@ -5,7 +5,7 @@
 .DESCRIPTION
     Sends the accessory decoder at -Address "activate" for -Position 28 times, about 200 ms, then "deactivate" 4 times (RCN-213, section 2.1). The switch drive gets power for that time only. If the command fails or is interrupted, "deactivate" goes out again at once.
 
-    The track has to be on (Set-DccTrack.ps1 Main): this command never switches it on.
+    The track has to be on (Set-LokTrack.ps1 Main): this command never switches it on.
     Switch addresses count as in RCN-213's linear scheme, 1 to 2048. Some command stations number them differently (tools.md).
 
     Close the LokProgrammer software first: only one program can hold the port.
@@ -75,7 +75,7 @@ try {
 
         # With the track off, or after an overcurrent, the drive has no power.
         if ($problem -and -not (($problem.Exception.Data['Status'] -band 0x08) -or ($problem.Exception.Message -like 'The track is off.*'))) {
-            $warning = "The switch may still be powered; Set-DccTrack.ps1 Off ends that. $problem"
+            $warning = "The switch may still be powered; Set-LokTrack.ps1 Off ends that. $problem"
         }
     }
 

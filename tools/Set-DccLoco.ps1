@@ -5,9 +5,9 @@
 .DESCRIPTION
     Sends a locomotive its speed and direction, in 128 speed steps, and with -Function also its functions F0 to F28: those listed on, all others off. Each packet goes out 4 times, the speed packet last, so that the device goes on repeating it (protocol.md, section 6.5.3).
 
-    The track has to be on (Set-DccTrack.ps1 Main): this command never switches it on.
+    The track has to be on (Set-LokTrack.ps1 Main): this command never switches it on.
 
-    The locomotive keeps its speed after the command ends. -Speed 0 stops it; Set-DccTrack.ps1 Off stops everything.
+    The locomotive keeps its speed after the command ends. -Speed 0 stops it; Set-LokTrack.ps1 Off stops everything.
     Only the last packet repeats, so a command to a switch or to another locomotive ends the repeat for this one. It keeps its last speed, unless its decoder has a packet time-out set (CV 11).
 
     Close the LokProgrammer software first: only one program can hold the port.

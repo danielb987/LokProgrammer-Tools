@@ -18,10 +18,10 @@
     One row per CV written: CV, Value and Confirmed, which is true if the CV read back as written.
 
 .EXAMPLE
-    ./Set-DccAddress.ps1 -Address 1013
+    ./Set-DccDecoder.ps1 -Address 1013
 
 .EXAMPLE
-    ./Set-DccAddress.ps1 -Address 3 -WhatIf
+    ./Set-DccDecoder.ps1 -Address 3 -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

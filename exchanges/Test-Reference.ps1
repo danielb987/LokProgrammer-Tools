@@ -210,9 +210,9 @@ function Invoke-Request {
             $mode, $current = $rest -split ' '
 
             if ($current) {
-                & $PSScriptRoot/../tools/Set-DccTrack.ps1 -Port TEST $mode -Current $current
+                & $PSScriptRoot/../tools/Set-LokTrack.ps1 -Port TEST $mode -Current $current
             } else {
-                & $PSScriptRoot/../tools/Set-DccTrack.ps1 -Port TEST $mode
+                & $PSScriptRoot/../tools/Set-LokTrack.ps1 -Port TEST $mode
             }
 
             return 'done'

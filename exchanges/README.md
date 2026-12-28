@@ -21,7 +21,7 @@ result done
 | `request main-packet R HH …, …` | Main-track packets through the entry point, each with its repeat count, all sent before the first reply is read |
 | `request read-cv CV` | A whole read on the programming track, from opening the port to closing it: the value, then `confirmed` or `unconfirmed` |
 | `request write-cv CV VALUE, …` | A whole write of one or more CVs; for each, `acknowledged` or `unacknowledged`, then `confirmed`, `unconfirmed` or `unchecked` |
-| `request set-track MODE [MA]` | `Set-DccTrack.ps1`: `main`, with an optional current, or `off` |
+| `request set-track MODE [MA]` | `Set-LokTrack.ps1`: `main`, with an optional current, or `off` |
 | `request set-loco ADDRESS SPEED [DIRECTION] [functions N …]` | `Set-DccLoco.ps1`: `forward` or `reverse`; after `functions`, the ones that are on, none for all off |
 | `request set-switch ADDRESS POSITION` | `Set-DccSwitch.ps1`: `straight` or `diverging` |
 | `request open` | Opening the port, starting the session and closing the port |
