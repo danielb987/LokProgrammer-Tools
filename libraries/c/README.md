@@ -34,7 +34,7 @@ In C++, the header works as it is; start the session with `{}`, since `{0}` does
 
 Read a session's `state` at any time and its results once the job is over, but write to no field, and do not copy a session in use. The struct shows its private part, `own`, only so that you can declare a session without an allocation: leave it alone, as it may change with any version. Pointers are not checked, so none may be `NULL`.
 
-A job ends in `LOK_DONE` or an error. After an error, switch the track off with `lok_track_off`. It takes over from any job, but the device handles frames in order, so it takes effect after those already sent. If a write failed partway, the device may take the next frame as the rest of the broken one, so switch off once more if the first gets no answer.
+A job ends in `LOK_DONE` or an error. After an error, switch the track off with `lok_track_off`. It takes over from any job, but the device handles frames in order, so it takes effect after those already sent. If a write failed partway, the device takes the next frame as the rest of the broken one, so switch off once more if the first gets no answer.
 
 A CV job ends in `LOK_DONE` even if no decoder answered. Use a value you read only if `cv.confirmed` is `LOK_YES`: an empty track reads as 255, unconfirmed. CV 7 and 8 cannot be read back, so after a write to them `cv.acknowledged` is the answer.
 

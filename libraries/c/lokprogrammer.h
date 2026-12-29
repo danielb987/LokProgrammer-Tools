@@ -135,7 +135,7 @@ bool lok_service_end(lok_session *session);
 
 /* The loop. */
 
-/* Frames to write to the port, often none. Write all of it: the device may take what follows half a frame as the rest of it.
+/* Frames to write to the port, often none. Write all of it: the device takes what follows half a frame as the rest of it (section 5).
  * So if a write fails, send lok_track_off, and once more if no answer comes. */
 size_t lok_output(lok_session *session, uint8_t bytes[LOK_OUTPUT_MAX]);
 
