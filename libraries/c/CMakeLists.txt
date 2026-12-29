@@ -37,6 +37,17 @@ add_executable(lok-test tests/test.c)
 target_link_libraries(lok-test PRIVATE lokprogrammer)
 add_test(NAME unit COMMAND lok-test)
 
+# The header from C++, if there is a compiler for it.
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+    enable_language(CXX)
+    add_executable(lok-cpp tests/cpp.cpp)
+    target_compile_features(lok-cpp PRIVATE cxx_std_11)
+    target_link_libraries(lok-cpp PRIVATE lokprogrammer)
+    add_test(NAME cpp COMMAND lok-cpp)
+endif()
+
 set(EXCHANGES ${CMAKE_CURRENT_SOURCE_DIR}/../../exchanges)
 file(GLOB PASSING CONFIGURE_DEPENDS ${EXCHANGES}/*.txt)
 file(GLOB BROKEN CONFIGURE_DEPENDS ${EXCHANGES}/broken/*.txt)

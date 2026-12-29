@@ -114,5 +114,6 @@ int port_read(port *p, uint8_t *bytes, size_t capacity, uint32_t wait_ms) {
 
 void port_close(port *p) {
     CloseHandle(p->handle);
+    SetConsoleCtrlHandler(on_control, FALSE);
     free(p);
 }

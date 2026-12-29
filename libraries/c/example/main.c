@@ -158,7 +158,12 @@ int main(int argc, char **argv) {
         }
         port_clear_interrupt();         /* a second Ctrl+C gives up on the off */
         lok_track_off(&session);
-        fputs(run(p) ? "track off\n" : "the track may still be on\n", stderr);
+        bool off = run(p);
+        if (!off && !port_interrupted()) {
+            lok_track_off(&session);    /* half a frame from a failed write may have taken in the first */
+            off = run(p);
+        }
+        fputs(off ? "track off\n" : "the track may still be on\n", stderr);
     }
     port_close(p);
     return ok ? 0 : 1;

@@ -9,6 +9,7 @@
 #define FRAME_END   0x81    /* the frame ends */
 #define FROM_HOST   0x01    /* the direction: the host sends */
 #define FROM_DEVICE 0x02
+#define SEQUENCE_MAX 0x7E   /* so it never needs an escape */
 
 /* own.reader: where lok_frame_read is in a frame. */
 enum { SEEK_START, SEEK_SECOND_START, DIRECTION, BODY, ESCAPED };
@@ -18,6 +19,9 @@ static bool must_escape(uint8_t byte) {
 }
 
 size_t lok_frame_build(uint8_t *frame, size_t capacity, uint8_t sequence, const uint8_t *payload, size_t length) {
+    if (sequence > SEQUENCE_MAX || length == 0) {
+        return 0;
+    }
     /* Count first: a frame that does not fit leaves the buffer alone; 5 is starts, direction, number, end. */
     size_t size = length + 5;
     for (size_t i = 0; i < length; i++) {

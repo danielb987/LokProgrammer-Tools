@@ -12,13 +12,20 @@
  *         some came:  lok_input(&session, in, how_many);
  *     }
  *
- * Section numbers are those of docs/protocol.md. */
+ * Section numbers are those of docs/protocol.md.
+ *
+ * Pointers are not checked: none may be NULL, and buffers must be as large as stated.
+ * Calls copy what they are given. Use a session from one thread at a time. */
 #ifndef LOKPROGRAMMER_H
 #define LOKPROGRAMMER_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define LOK_PACKET_MAX  16                              /* bytes of a DCC packet */
 #define LOK_PAYLOAD_MAX (7 + LOK_PACKET_MAX)            /* of a frame */
@@ -47,7 +54,10 @@ typedef struct {
     uint8_t bytes[LOK_PACKET_MAX];
 } lok_packet;
 
-/* Set to {0}; keep it while the port is open. */
+/* Set to {0} ({} in C++); keep it while the port is open.
+ * Read state at any time and the results once the job is over; write to no field.
+ * Do not copy a session in use: the device knows one count of frames.
+ * own is private: not to be read either, and it may change with any version. */
 typedef struct {
     lok_state  state;
     uint8_t    sequence;        /* of the next frame */
@@ -90,7 +100,8 @@ typedef struct {
     } own;
 } lok_session;
 
-/* Frames a payload (section 5): returns the frame's length, 0 if it does not fit; sequence is 00 to 7E. */
+/* Frames a payload (section 5) and returns the frame's length.
+ * 0, with nothing written: sequence over 7E, no payload, or a frame over capacity. The buffers must not overlap. */
 size_t lok_frame_build(uint8_t *frame, size_t capacity, uint8_t sequence, const uint8_t *payload, size_t length);
 
 /* Jobs return false if refused, with nothing sent: bad argument, or a job is running. */
@@ -124,7 +135,8 @@ bool lok_service_end(lok_session *session);
 
 /* The loop. */
 
-/* Frames to write to the port, often none. */
+/* Frames to write to the port, often none. Write all of it: the device may take what follows half a frame as the rest of it.
+ * So if a write fails, send lok_track_off, and once more if no answer comes. */
 size_t lok_output(lok_session *session, uint8_t bytes[LOK_OUTPUT_MAX]);
 
 /* Time to wait for bytes before lok_timeout. */
@@ -135,5 +147,9 @@ void lok_input(lok_session *session, const uint8_t *bytes, size_t length);
 
 /* lok_wait's time passed with nothing. */
 void lok_timeout(lok_session *session);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

@@ -180,6 +180,13 @@ static void test_frames(void) {
     expect(buffer[6] == 0xAA, "6 bytes: nothing written past them");
     expect(lok_frame_build(buffer, 7, 0x00, escaped, 1) == 7, "7 bytes: fits");
     expect(buffer[7] == 0xAA, "7 bytes: nothing written past them");
+
+    memset(buffer, 0xAA, sizeof buffer);
+    expect(lok_frame_build(buffer, sizeof buffer, 0x7F, neighbours, 1) == 0, "sequence 7F: refused");
+    expect(lok_frame_build(buffer, sizeof buffer, 0xFF, neighbours, 1) == 0, "sequence FF: refused");
+    expect(lok_frame_build(buffer, sizeof buffer, 0x00, neighbours, 0) == 0, "no payload: refused");
+    expect(buffer[0] == 0xAA, "a refused frame leaves the buffer alone");
+    expect(lok_frame_build(buffer, sizeof buffer, 0x7E, neighbours, 1) == 6, "sequence 7E: the last one");
 }
 
 static void test_cv_work(void) {

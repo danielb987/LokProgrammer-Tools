@@ -16,10 +16,12 @@
 
 #include "port.h"
 
-#define SLICE_MS 50     /* how often port_read looks for Ctrl+C */
+#define SLICE_MS    50      /* how often port_read looks for Ctrl+C */
+#define WRITE_TRIES 20      /* slices without progress: 1 s */
 
 struct port {
     int fd;
+    struct sigaction before;    /* what Ctrl+C did */
 };
 
 static volatile sig_atomic_t interrupted;
@@ -58,7 +60,7 @@ static bool configure(int fd) {
 }
 
 port *port_open(const char *name) {
-    int fd = open(name, O_RDWR | O_NOCTTY | O_NONBLOCK);    /* not waiting for carrier */
+    int fd = open(name, O_RDWR | O_NOCTTY | O_NONBLOCK);    /* not waiting for carrier, nor in a write */
     if (fd < 0) {
         fprintf(stderr, "cannot open %s: %s\n", name, strerror(errno));
         return NULL;
@@ -67,7 +69,7 @@ port *port_open(const char *name) {
     action.sa_handler = on_interrupt;
 
     port *p = malloc(sizeof *p);
-    if (!p || !configure(fd) || fcntl(fd, F_SETFL, 0) != 0 || sigaction(SIGINT, &action, NULL) != 0) {
+    if (!p || !configure(fd) || sigaction(SIGINT, &action, &p->before) != 0) {
         fprintf(stderr, "cannot set up %s: %s\n", name, strerror(errno));
         close(fd);
         free(p);
@@ -78,17 +80,25 @@ port *port_open(const char *name) {
 }
 
 bool port_write(port *p, const uint8_t *bytes, size_t length) {
-    while (length > 0) {
-        ssize_t written = write(p->fd, bytes, length);
-        if (written < 0 && errno != EINTR) {
+    int tries = WRITE_TRIES;
+
+    while (length > 0 && tries > 0) {
+        struct pollfd ready = { p->fd, POLLOUT, 0 };
+        if (poll(&ready, 1, SLICE_MS) < 0 && errno != EINTR) {
             return false;
         }
+        ssize_t written = write(p->fd, bytes, length);
         if (written > 0) {
             bytes += written;
             length -= (size_t)written;
+            tries = WRITE_TRIES;
+        } else if (written == 0 || errno == EAGAIN || errno == EINTR) {
+            tries--;
+        } else {
+            return false;
         }
     }
-    return true;
+    return length == 0;
 }
 
 int port_read(port *p, uint8_t *bytes, size_t capacity, uint32_t wait_ms) {
@@ -103,7 +113,7 @@ int port_read(port *p, uint8_t *bytes, size_t capacity, uint32_t wait_ms) {
             if (n > 0) {
                 return (int)n;
             }
-            if (n == 0 || errno != EINTR) {
+            if (n == 0 || (errno != EINTR && errno != EAGAIN)) {
                 return -1;          /* ready but nothing there: unplugged */
             }
         }
@@ -113,5 +123,6 @@ int port_read(port *p, uint8_t *bytes, size_t capacity, uint32_t wait_ms) {
 
 void port_close(port *p) {
     close(p->fd);
+    sigaction(SIGINT, &p->before, NULL);
     free(p);
 }

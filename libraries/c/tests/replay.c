@@ -61,6 +61,18 @@ static void note(bool replayer, const char *format, ...) {
 
 /* Reading a file. */
 
+/* Moves text past the number; false if there is none, or it is over most. */
+static bool parse_number(const char **text, int base, unsigned long most, unsigned long *value) {
+    char *end;
+
+    *value = strtoul(*text, &end, base);
+    if (end == *text || *value > most) {
+        return false;
+    }
+    *text = end;
+    return true;
+}
+
 static bool parse_hex(const char *text, uint8_t *bytes, size_t *length) {
     size_t n = 0;
     char *end;
@@ -108,12 +120,14 @@ static bool load(const char *path, exchange *file) {
             *rest++ = '\0';
             rest += strspn(rest, " ");
         }
+        const char *digits = rest;
+        unsigned long value;
         request *last = file->request_count ? &file->requests[file->request_count - 1] : NULL;
 
         if (strcmp(word, "source") == 0) {
             continue;
-        } else if (strcmp(word, "count") == 0) {
-            count = (int)strtol(rest, NULL, 16);
+        } else if (strcmp(word, "count") == 0 && parse_number(&digits, 16, 0x7E, &value)) {
+            count = (int)value;
         } else if (strcmp(word, "request") == 0 && file->request_count < REQUESTS_MAX) {
             request *next = &file->requests[file->request_count++];
             snprintf(next->text, sizeof next->text, "%s", rest);
@@ -129,9 +143,9 @@ static bool load(const char *path, exchange *file) {
             next->line = number;
             next->length = 0;
             next->ms = 0;
-            if (strcmp(word, "silence") == 0) {
+            if (strcmp(word, "silence") == 0 && parse_number(&digits, 10, UINT32_MAX, &value)) {
                 next->kind = 's';
-                next->ms = (uint32_t)strtoul(rest, NULL, 10);
+                next->ms = (uint32_t)value;
             } else if ((strcmp(word, ">") == 0 || strcmp(word, "<") == 0) && parse_hex(rest, next->bytes, &next->length)) {
                 next->kind = word[0];
             } else {
@@ -262,19 +276,23 @@ static int finish(bool begun, lok_session *session, port *p) {
 /* "R W HH ..., ..." or "R HH ..." into packets; returns the count, 0 if unreadable. */
 static size_t parse_packets(const char *text, bool windows, lok_packet packets[8]) {
     size_t n = 0;
-    char *end;
+    unsigned long value;
 
     while (*text) {
         if (n == 8) {
             return 0;
         }
         lok_packet *packet = &packets[n++];
-        packet->repeat = (uint8_t)strtoul(text, &end, 10);
-        text = end;
+        if (!parse_number(&text, 10, 255, &value)) {
+            return 0;
+        }
+        packet->repeat = (uint8_t)value;
         packet->window = 0;
         if (windows) {
-            packet->window = (uint8_t)strtoul(text, &end, 10);
-            text = end;
+            if (!parse_number(&text, 10, 255, &value)) {
+                return 0;
+            }
+            packet->window = (uint8_t)value;
         }
         packet->length = 0;
         for (;;) {
@@ -282,12 +300,10 @@ static size_t parse_packets(const char *text, bool windows, lok_packet packets[8
             if (*text == ',' || !*text) {
                 break;
             }
-            unsigned long byte = strtoul(text, &end, 16);
-            if (end == text || byte > 0xFF || packet->length == LOK_PACKET_MAX) {
+            if (packet->length == LOK_PACKET_MAX || !parse_number(&text, 16, 0xFF, &value)) {
                 return 0;
             }
-            packet->bytes[packet->length++] = (uint8_t)byte;
-            text = end;
+            packet->bytes[packet->length++] = (uint8_t)value;
         }
         if (*text == ',') {
             text++;
@@ -299,7 +315,7 @@ static size_t parse_packets(const char *text, bool windows, lok_packet packets[8
 /* As the tools do: start, begin, work, end; on failure, track off. */
 static int cv_tool(port *p, const char *list, bool write, char *words) {
     lok_session session = {0};
-    char *end;
+    unsigned long cv, value = 0;
     int state = finish(lok_start(&session), &session, p);
 
     if (state != LOK_DONE) {
@@ -307,15 +323,12 @@ static int cv_tool(port *p, const char *list, bool write, char *words) {
     }
     state = finish(lok_service_begin(&session), &session, p);
     while (state == LOK_DONE && *list) {
-        int cv = (int)strtol(list, &end, 10);
-        list = end;
-        if (write) {
-            uint8_t value = (uint8_t)strtoul(list, &end, 10);
-            list = end;
-            state = finish(lok_write_cv(&session, cv, value), &session, p);
-        } else {
-            state = finish(lok_read_cv(&session, cv), &session, p);
+        /* a CV over 1024 is for the library to refuse */
+        if (!parse_number(&list, 10, 9999, &cv) || (write && !parse_number(&list, 10, 255, &value))) {
+            note(true, "cannot read '%s'", list);
+            return REFUSED_CALL;
         }
+        state = finish(write ? lok_write_cv(&session, (int)cv, (uint8_t)value) : lok_read_cv(&session, (int)cv), &session, p);
         list += strspn(list, ", ");
 
         if (state == LOK_DONE) {
@@ -385,7 +398,12 @@ static int perform(const char *text, lok_session *session, port *p, char *words)
             return REFUSED_CALL;
         }
         lok_mode mode = rest[0] == 'm' ? LOK_MAIN : LOK_PROGRAMMING;
-        return finish(lok_track(session, mode, atoi(current)), session, p);
+        unsigned long milliamps;
+        if (!parse_number(&current, 10, 9999, &milliamps)) {
+            note(true, "cannot read '%s'", text);
+            return REFUSED_CALL;
+        }
+        return finish(lok_track(session, mode, (int)milliamps), session, p);
     }
     if (strcmp(job, "acknowledgement") == 0) {
         return finish(lok_acknowledgement(session), session, p);

@@ -11,10 +11,10 @@
 
 typedef struct port port;
 
-/* Also takes Ctrl+C from then on; NULL on failure, reason printed. */
+/* Also takes Ctrl+C until port_close; NULL on failure, reason printed. */
 port *port_open(const char *name);
 
-/* False if not all was written. */
+/* False if not all was written: it gives up on a port that stalls for 1 s, but not on Ctrl+C. */
 bool port_write(port *p, const uint8_t *bytes, size_t length);
 
 /* Returns the bytes read, 0 on timeout or Ctrl+C, -1 if the port failed. */
