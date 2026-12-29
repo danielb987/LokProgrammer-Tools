@@ -32,6 +32,10 @@ function Connect-LokPort {
     # A reply comes once its packets are on the track, and the longest frame, 255 repeats, takes up to about 2,5 s (procedures.md, section 5).
     $serial.ReadTimeout = 3000
 
+    # And how long a write may take, in ms; without it, a port that stalls would hold the script forever.
+    # If part of the frame went out by then, Write returns as if all had: only the missing reply shows it.
+    $serial.WriteTimeout = 1000
+
     # Open it: from here the device can send.
     $serial.Open()
 

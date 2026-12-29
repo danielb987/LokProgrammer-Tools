@@ -253,18 +253,30 @@ try {
     $done = $true
 } finally {
     # However it ended: the programming track goes off, and a switch drive does not stay powered.
+    # Twice if need be: after a frame that went out only in part, the device takes the next one as its rest and answers neither.
     if ($writes) {
-        try {
-            Invoke-LokProgrammer -Session $session -Track Off
-        } catch {
-            $warning = "The track may still be on: $_"
+        foreach ($try in 1, 2) {
+            try {
+                Invoke-LokProgrammer -Session $session -Track Off
+                $warning = $null
+                break
+            } catch {
+                $warning = "The track may still be on: $_"
+            }
         }
     } elseif ($PSCmdlet.ParameterSetName -eq 'Accessory' -and -not $done) {
-        try {
-            Invoke-LokProgrammer -Session $session -MainPacket $packets[-1]
-        } catch {
-            # With the track off, or after an overcurrent, the drive has no power.
-            if (-not ($_.Exception.Data['Status'] -band 0x08) -and $_.Exception.Message -notlike 'The track is off.*') {
+        foreach ($try in 1, 2) {
+            try {
+                Invoke-LokProgrammer -Session $session -MainPacket $packets[-1]
+                $warning = $null
+                break
+            } catch {
+                # With the track off, or after an overcurrent, the drive has no power.
+                if (($_.Exception.Data['Status'] -band 0x08) -or $_.Exception.Message -like 'The track is off.*') {
+                    $warning = $null
+                    break
+                }
+
                 $warning = "The switch may still be powered; Set-DccTrack.ps1 Off ends that. $_"
             }
         }

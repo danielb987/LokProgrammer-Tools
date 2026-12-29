@@ -158,10 +158,15 @@ try {
     }
 } finally {
     # However it ended: the programming track goes off.
-    try {
-        Invoke-LokProgrammer -Session $session -Track Off
-    } catch {
-        $warning = "The track may still be on: $_"
+    # Twice if need be: after a frame that went out only in part, the device takes the next one as its rest and answers neither.
+    foreach ($try in 1, 2) {
+        try {
+            Invoke-LokProgrammer -Session $session -Track Off
+            $warning = $null
+            break
+        } catch {
+            $warning = "The track may still be on: $_"
+        }
     }
 
     try {

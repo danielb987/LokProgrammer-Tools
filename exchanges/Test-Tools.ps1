@@ -73,6 +73,10 @@ public class LokSimDevice
     // Frames written; from UnplugAfter on, writing fails, as when the cable comes out.
     public int Frames;
     public int UnplugAfter = -1;
+
+    // Only half of this frame goes out, without an error, as when a SerialPort write times out. The device takes the next frame as its rest.
+    public int TornAt;
+    public bool Torn;
     public bool CloseFails;                               // closing the port throws
 
     // Time, moved on by the Start-Sleep stand-in: the tools keep the track off at least 1 s before switching it on.
@@ -349,6 +353,9 @@ public class LokSimPort
         {
             throw new System.IO.IOException("The device is unplugged (frame " + device.Frames + ").");
         }
+
+        if (device.Torn) { device.Torn = false; return; }
+        if (device.TornAt > 0 && device.Frames == device.TornAt) { device.Torn = true; return; }
 
         // Send-LokFrame writes one frame per call: 7F 7F 01, sequence, payload, 81.
         if (count < 6 || buffer[offset] != 0x7F || buffer[offset + 1] != 0x7F || buffer[offset + 2] != 0x01 || buffer[offset + count - 1] != 0x81)
@@ -989,6 +996,29 @@ try {
         $Device.HoldAtFrame = 6
         Invoke-Interrupted $Device 'Get-DccDecoder.ps1' @{ Port = 'TEST'; Cv = 1..8 }
         Get-Difference "$($Device.Mode) $($Device.PortOpen) $($Device.Frames)" '0 False 7' 'track, port open, frames'
+    }
+
+    # Frame 4 is the first after the track came on; the 1st off is lost with it, the 2nd gets through.
+    foreach ($call in @{ Tool = 'Get-DccDecoder.ps1'; With = @{ Cv = 1 } }, @{ Tool = 'Set-DccDecoder.ps1'; With = @{ Cv = 1; Value = 3 } }, @{ Tool = 'Set-DccTrack.ps1'; With = @{ Track = 'Main' } }) {
+        Test-Case "$($call.Tool) switches off after a frame that went out only in part" {
+            param($Device)
+
+            $with = $call.With
+            $Device.TornAt = 4
+            $failure = Get-Failure { & $tools/$($call.Tool) -Port TEST @with -WarningVariable script:warnings -WarningAction SilentlyContinue }
+            Get-Difference "$($failure.Message -like '*Nothing arrived*') $($Device.OffTimes.Count) $($Device.Mode) $($Device.Frames)$warnings" 'True 1 0 6' "error '$($failure.Message)', times on, track, frames and warnings"
+        }
+    }
+
+    Test-Case 'Set-DccDecoder.ps1 -Accessory sends "deactivate" again after one that went out only in part' {
+        param($Device)
+
+        & $tools/Set-DccTrack.ps1 Main -Port TEST
+
+        # The query and "activate" get through.
+        $Device.TornAt = $Device.Frames + 3
+        $failure = Get-Failure { & $tools/Set-DccDecoder.ps1 -Port TEST -Accessory 1 -Position Straight -WarningVariable script:warnings -WarningAction SilentlyContinue }
+        Get-Difference "$($failure.Message -like '*Nothing arrived*') $($Device.Sent -join ', ')$warnings" 'True 20 FF 00 FF, 28 81 F9 78, 4 81 F1 70' "error '$($failure.Message)', packets and warnings"
     }
 
     # -WarningAction Stop turns a warning into an error, which must not keep the port open.

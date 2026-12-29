@@ -65,11 +65,16 @@ try {
     }
 } finally {
     # Switching on failed or was interrupted, as by an overcurrent at the first packet: off again.
+    # Twice if need be: after a frame that went out only in part, the device takes the next one as its rest and answers neither.
     if ($Track -eq 'Main' -and -not $on) {
-        try {
-            Invoke-LokProgrammer -Session $session -Track Off
-        } catch {
-            $warning = "The track may still be on: $_"
+        foreach ($try in 1, 2) {
+            try {
+                Invoke-LokProgrammer -Session $session -Track Off
+                $warning = $null
+                break
+            } catch {
+                $warning = "The track may still be on: $_"
+            }
         }
     }
 
