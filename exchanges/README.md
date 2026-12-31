@@ -3,7 +3,7 @@
 The tests. Each `.txt` file holds what passes between a host and the _LokProgrammer_: what the host is asked to do, the bytes it sends, the device's replies, and the result. The files name no language, so an implementation in any other can replay them too. The tools are tested against [a simulated decoder](#the-simulated-decoder).
 
 ```text
-source written          # from protocol.md; no file is a recording yet
+source derived          # or recorded
 
 request track off
 > 7F 7F 01 00 10 00 00 00 00 81
@@ -13,6 +13,7 @@ result done
 
 | Line | Meaning |
 | --- | --- |
+| `source derived` | Where the bytes come from: `derived` is composed from [`protocol.md`](../docs/protocol.md), `recorded` is logged from a real device |
 | `request query` | The queries `02 00` to `02 08`; the result is their answers |
 | `request track off`, `main MA`, `programming MA` | The track, with its current in mA |
 | `request acknowledgement` | Acknowledgement detection on |
