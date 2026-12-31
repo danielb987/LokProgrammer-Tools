@@ -1,5 +1,5 @@
 # Reading CVs with Get-DccDecoder.ps1: procedures.md, sections 1, 2 and 5.
-source written
+source derived
 
 request read-cv 8
 # Open: no reply is owed, and the device answers a query.

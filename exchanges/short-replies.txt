@@ -1,5 +1,5 @@
 # Replies that lack their data. The protocol has none, and no device was seen sending one: each must end in an error, not in a value.
-source written
+source derived
 
 # No acknowledgement byte, though the first frame listens for one.
 request dcc programming 5 1 74 07 4E 3D, 3 0 00 00 00
